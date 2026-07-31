@@ -1,6 +1,6 @@
 # Handoff — claims-engine (Day 11 frozen evidence verified)
 
-## CURRENT STATE — cross-account handoff (31 Jul 2026)
+## CURRENT STATE — cross-account handoff (1 Aug 2026)
 
 Read this block first. It is written to be sufficient for a **different Claude account with no
 chat history** to resume safely. Branch-specific recovery detail lives in
@@ -9,8 +9,9 @@ chat history** to resume safely. Branch-specific recovery detail lives in
 | Item | Value |
 |---|---|
 | Current branch | `integrate/multimodal-final` |
-| Current HEAD | the commit carrying this entry (`docs: add cross-account multimodal handoff`) |
-| Latest pushed commit before it | `d4d43f0` — `docs: record the verified Python 3.12 environment` |
+| Current HEAD | the commit carrying this entry — `docs: record the candidate-manifest digest correction` |
+| Preceding commit | `a0ae47e` — `eval: correct stale CRLF digests in CMS-1500 candidate manifest` |
+| Preceding commit | `cc0f2d4` — `docs: add cross-account multimodal handoff` |
 | Branch start point | `022490f` — `docs: record the integrated multimodal architecture` |
 | `origin` | `bhavya-sri-khandrika-vsp/ClaimRoute-AI` — the only push target; branch tracks `origin/integrate/multimodal-final` |
 | `upstream` | `iamnawin/ClaimRoute-AI` at `a2ffd69` — **never pushed to, unchanged** |
@@ -39,17 +40,18 @@ on PATH and `engine/ocr/tesseract_engine.py` auto-discovers it. `rapidocr-onnxru
 |---|---|
 | Focused multimodal (`tests/test_multimodal_*.py`) | **135 passed** |
 | Focused multimodal + `tests/integration/`, sockets severed | **135 passed, 2 skipped** |
-| Full suite, run in chunks | **336 passed, 1 failed, 2 skipped** |
+| Full suite, run in chunks | **337 passed, 2 skipped** — green |
 
 **Skipped tests (2):** the opt-in real-provider smoke test. It stays skipped unless *both*
 `CLAIMROUTE_REAL_PROVIDER_SMOKE=1` and a provider key are present.
 
-**Known failure (1): `test_candidate_freeze_manifest_is_deterministic_and_nonvolatile`.** Pre-existing
-frozen-artifact defect, unrelated to the adapter. `eval/results/official_cms1500_freeze_manifest_candidate.json`
-is mixed-provenance: 11 of 14 entries hold LF digests, 3 hold CRLF digests, so **no checkout on any
-platform satisfies it**. The correct LF digests are recorded in
-`docs/development/multimodal_adapter_status.md`. Deliberately not fixed — rewriting a frozen artifact
-is a re-freeze decision (hard rule 6).
+**Known failures: none.** `test_candidate_freeze_manifest_is_deterministic_and_nonvolatile` was the
+only red test and passes as of `a0ae47e`. `eval/results/official_cms1500_freeze_manifest_candidate.json`
+was mixed-provenance — 11 of 14 entries LF, 3 CRLF, satisfiable on no platform — and the three were
+corrected to canonical LF under owner approval as a **digest transcription correction, not a
+re-freeze**: the artifact declares `candidate_only_not_frozen`, gates no holdout, underwrites no
+scored result, and its hashed content was provably unchanged (Git blobs identical to `8db227a`). The
+test was not modified. Manifest now verifies 14/14; Tier C still verifies 18/18.
 
 **Real-provider call status: NONE, ever. Measured API spend: $0.** The provider is disabled by
 default; when disabled no provider object is constructed, so a stray key cannot cause a call.
@@ -64,13 +66,69 @@ unprovenanced crop is refused `UNSUPPORTED_IMAGE`; a non-synthetic request is re
 **Frozen input status: unchanged.** No official holdout, Tier C input, receipt, denominator policy,
 benchmark result, governor threshold, or frozen synthetic artifact was read or modified.
 
-**Current blocker:** the freeze-manifest re-freeze decision. It is the only red test and it cannot
-be resolved by any environment change — it needs an owner decision.
+**Current blocker: none.** The freeze-manifest decision is closed and the suite is green.
 
-**Next exact safe task:** decide the re-freeze — either re-freeze the three stale entries under an
-all-LF checkout in a dedicated freeze commit, or record in `docs/` why the artifact stands as-is.
-Then open the PR for `integrate/multimodal-final` into `upstream/main`. Do **not** run any holdout,
-make a real provider call, or tune a threshold to close it.
+**Next exact safe task:** open the PR for `integrate/multimodal-final` into `upstream/main`:
+
+```bash
+git push origin integrate/multimodal-final
+gh pr create --repo iamnawin/ClaimRoute-AI --base main \
+  --head bhavya-sri-khandrika-vsp:integrate/multimodal-final \
+  --title "Provider-independent Tier-2 multimodal escalation adapter"
+```
+
+Push to `origin` only; confirm `upstream/main` is still `a2ffd69` afterwards. Do **not** run any
+holdout, make a real provider call, merge, or tune a threshold.
+
+## Session log - 1 Aug 2026 (CMS-1500 candidate manifest digest correction)
+
+Started from `integrate/multimodal-final` at `cc0f2d4`, working tree clean. Task was a decision
+review of the three stale mixed-line-ending entries in
+`eval/results/official_cms1500_freeze_manifest_candidate.json`, followed — after explicit owner
+approval — by the correction itself.
+
+**No holdout was opened, rendered, registered, cropped, OCRed or scored** (Tier A or Tier C), no
+real provider call was made, and no frozen input, threshold, split, denominator policy, benchmark
+result or receipt was changed. Measured API spend remains **$0**.
+
+The review established four facts that made the correction safe:
+
+1. The artifact declares `manifest_type: candidate_only_not_frozen` in four independent places
+   (the JSON, `freeze_readiness.py:32`, the test, and the readiness doc, which states the hashes
+   "do not authorize or execute holdout scoring"). It is not a frozen artifact, so hard rule 6
+   does not reach it. **The filename is not the authority — `manifest_type` is.**
+2. Content was provably unchanged: each committed digest is *byte-exactly* the CRLF rendering of
+   the current file, and the Git blobs (`36b839a21e`, `e666717788`, `b589d316a4`) are identical to
+   those at `8db227a`, where the manifest was last written. No commit touched those three paths
+   since.
+3. The artifact gates nothing. Its only reader in the entire codebase is the test. Contrast
+   `eval/official/ub04_holdout.py:21-29`, which *is* a gate and reads a different file.
+4. Tier C is independent: the CMS-1500 candidate manifest is not among Tier C's 18 frozen inputs,
+   and Tier C verified 18/18 both before and after.
+
+Root cause: `eval/official/freeze_readiness.py` hashes raw bytes with no newline normalization, and
+the manifest was refreshed incrementally — each refresh rewrote digests only for files that commit
+had itself edited, which land on disk as LF. `8db227a` demonstrates the mechanism exactly: it
+changed three manifest hashes, and they are precisely the three of fourteen files that commit
+modified. The three stale entries were stale **because official CMS-1500 work never modified
+governor thresholds or field/pipeline policy** — the staleness was a fingerprint of rule compliance.
+
+`a0ae47e` corrected the three digests and recorded the provenance in
+`docs/evaluation/official_cms1500_freeze_readiness.md`. Two files, +41/-3; no code, config, test,
+template, field map, split or Tier C artifact touched. The manifest now verifies **14/14** on any
+platform and the previously red test passes unmodified — hard rule 7 respected, nothing weakened.
+
+Full suite, chunked: **337 passed, 2 skipped, 0 failed** (339 collected). `test_day6` failed once
+inside the `day5+day6+day7` chunk with onnxruntime `bad allocation` and passed in isolation — the
+documented 16 GB memory-exhaustion behaviour, not a defect.
+
+Note for future manifest work: `ub04_freeze_review.py::stable_sha256` normalizes newlines before
+hashing and is structurally immune to this class of defect. Adopting that in `freeze_readiness.py`
+would be the durable fix, but it is a code change that rewrites all 14 digests, so it was
+deliberately left out of scope.
+
+Next exact task: open the PR for `integrate/multimodal-final` into `upstream/main` (command in the
+CURRENT STATE block above). Push to `origin` only.
 
 ## Session log - 31 Jul 2026 (multimodal integration branch pushed, environment rebuilt)
 

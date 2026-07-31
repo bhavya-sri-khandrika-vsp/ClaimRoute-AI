@@ -36,11 +36,19 @@ Durable findings. These outlive the branch and should not be re-derived.
 
 **Constraints**
 
-- The **freeze manifest contains mixed LF/CRLF provenance** —
-  `eval/results/official_cms1500_freeze_manifest_candidate.json` holds LF digests for 11 of 14
-  entries and CRLF digests for 3, so no checkout on any platform satisfies it. `.gitattributes`
-  (`eol=lf`) took it from 3/14 to 11/14 without editing a committed hash. Closing the last three is
-  a deliberate re-freeze decision, not a bug fix.
+- **A manifest digest is a rendering of content, not the content itself.**
+  `eval/results/official_cms1500_freeze_manifest_candidate.json` once held LF digests for 11 of 14
+  entries and CRLF digests for 3, so no checkout on any platform satisfied it. `.gitattributes`
+  (`eol=lf`) took it from 3/14 to 11/14 without editing a committed hash; the last three were
+  corrected in `a0ae47e` after an owner decision. The distinction that made that safe: the artifact
+  declares `candidate_only_not_frozen`, is read only by tests, gates no holdout and underwrites no
+  scored result — so it was a **digest transcription correction, not a re-freeze**, and hard rule 6
+  did not apply. Content was provably unchanged (each old digest was byte-exactly the CRLF rendering
+  of the same bytes; Git blobs identical). Before treating any `*freeze_manifest*` file as
+  untouchable, read its `manifest_type` and find its consumers — the filename is not the authority.
+- **`freeze_readiness.py` hashes raw bytes; `ub04_freeze_review.py::stable_sha256` normalizes
+  newlines first.** The Tier C artifact is therefore structurally immune to the defect above. Any
+  new manifest generator should follow the Tier C pattern.
 - **The Tier C frozen holdout must not be rerun.** It ran once, the receipt is immutable, and the
   run is consumed.
 - **Real-provider smoke testing must use a newly generated synthetic crop first** — rendered
@@ -175,9 +183,9 @@ Durable findings. These outlive the branch and should not be re-derived.
 - Retry attempts had been passing raw OCR confidence to the governor instead of fused confidence.
   The fix turns one prior NPI escalation into ACCEPT; two other prior cases remain correctly
   conservative below Balanced's unchanged 0.88 threshold.
-- `official_cms1500_freeze_manifest_candidate.json` is deterministic but explicitly not frozen.
-  Do not open or score holdout until development OCR/latency improves and a separate freeze commit
-  is reviewed and approved.
+- `official_cms1500_freeze_manifest_candidate.json` is deterministic but explicitly not frozen, and
+  since `a0ae47e` verifies 14/14 on any platform. Do not open or score holdout until development
+  OCR/latency improves and a separate freeze commit is reviewed and approved.
 
 ## Official CMS-1500 five-field development proof - 31 Jul 2026
 

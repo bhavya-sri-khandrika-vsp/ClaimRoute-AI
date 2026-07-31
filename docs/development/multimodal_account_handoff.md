@@ -13,8 +13,8 @@ adapter in full).
 |---|---|
 | Repository | `ClaimRoute-AI` |
 | Branch | `integrate/multimodal-final` |
-| Current commit | the commit carrying this file — `docs: add cross-account multimodal handoff` |
-| Previous commit | `d4d43f0` — `docs: record the verified Python 3.12 environment` |
+| Current commit | the commit carrying this revision — `docs: record the candidate-manifest digest correction` |
+| Previous commit | `a0ae47e` — `eval: correct stale CRLF digests in CMS-1500 candidate manifest` |
 | Branch base | `022490f` — `docs: record the integrated multimodal architecture` |
 | Merge status | **not merged; no PR opened** |
 
@@ -65,7 +65,7 @@ own transcription. Do not reduce it to a boolean.
 |---|---|
 | Focused multimodal (`tests/test_multimodal_*.py`, 6 files) | **135 passed** |
 | Focused multimodal + `tests/integration/`, sockets severed | **135 passed, 2 skipped** |
-| Full suite, run in chunks | **336 passed, 1 failed, 2 skipped** |
+| Full suite, run in chunks | **337 passed, 2 skipped** (green since `a0ae47e`) |
 
 Environment: Python **3.12.13**, `rapidocr-onnxruntime 1.4.4`, `onnxruntime 1.28.0`,
 `opencv-python 5.0.0.93`, `pytesseract 0.3.13`, native **Tesseract 5.4.0.20240606**, numpy 2.4.6,
@@ -78,20 +78,22 @@ The 2 skips are the opt-in real-provider smoke test, which stays skipped unless 
 the process never releases, so a single-process run dies with onnxruntime `bad allocation` and the
 failures land on whichever tests ran late. Memory exhaustion, not a defect.
 
-## Known failure
+## Resolved failure
 
-`test_candidate_freeze_manifest_is_deterministic_and_nonvolatile` — **1 failed**, pre-existing,
-unrelated to the adapter.
+`test_candidate_freeze_manifest_is_deterministic_and_nonvolatile` — **now passing** as of `a0ae47e`
+(1 Aug 2026). The suite is green: **337 passed, 2 skipped**, chunked.
 
-`eval/results/official_cms1500_freeze_manifest_candidate.json` is mixed-provenance: of its 14
-entries, 11 hold LF digests and 3 hold CRLF digests (`configs/field_policy.yaml`,
-`configs/pipeline.yaml`, `engine/governor.py`). **No checkout on any platform satisfies it.** Adding
+`eval/results/official_cms1500_freeze_manifest_candidate.json` was mixed-provenance: of its 14
+entries, 11 held LF digests and 3 held CRLF digests (`configs/field_policy.yaml`,
+`configs/pipeline.yaml`, `engine/governor.py`), so no checkout on any platform satisfied it. Adding
 `.gitattributes` (`eol=lf`) took it from 3/14 correct to 11/14 without editing a committed hash; the
-correct LF digests for the remaining three are recorded in
-`docs/development/multimodal_adapter_status.md`.
+remaining three were corrected to their canonical LF values under explicit owner approval.
 
-This is deliberately **not fixed**. Rewriting a frozen artifact is a re-freeze decision, which
-hard rule 6 places outside integration work.
+This was a **digest transcription correction, not a re-freeze**: the artifact declares
+`candidate_only_not_frozen`, is read only by tests, gates no holdout and underwrites no scored
+result, and the hashed content was provably unchanged (Git blobs identical to `8db227a`). No code,
+config, threshold, split, benchmark or receipt changed, and the test itself was not modified. Full
+provenance record: `docs/evaluation/official_cms1500_freeze_readiness.md`.
 
 ## Security proof
 
@@ -145,14 +147,9 @@ Do not do any of these without a new, explicit task from the repository owner:
 
 ## Exact next task
 
-**Decide the freeze-manifest re-freeze.** Either:
-
-- re-freeze the three stale entries under an all-LF checkout, in a dedicated freeze commit that says
-  so explicitly; or
-- record in `docs/` why the artifact stands as-is, and mark the test as a known frozen-artifact gap.
-
-Then open the PR for `integrate/multimodal-final` into `upstream/main`. It is the only red test, and
-no environment change can resolve it — it needs an owner decision.
+**Open the PR for `integrate/multimodal-final` into `upstream/main`.** The freeze-manifest decision
+is closed (see "Resolved failure" above) and the suite is green, so nothing else blocks the PR.
+Push to `origin` only and let the PR carry the branch upstream; never push `upstream/main`.
 
 ## Commands to run on arrival
 

@@ -202,21 +202,30 @@ both refused by `engine/cropper.py` before a request object can be constructed; 
 recorded page size is refused `UNSUPPORTED_IMAGE`; a non-synthetic request is refused
 `CONFIGURATION_ERROR`. Only a genuine small field crop reaches the provider path.
 
-## Outstanding: frozen manifest re-freeze decision
+## Resolved: candidate-manifest digest correction (1 Aug 2026, `a0ae47e`)
 
-`eval/results/official_cms1500_freeze_manifest_candidate.json` is **mixed-provenance** and cannot
-be satisfied on any platform. Of its 14 entries, 11 hold LF digests and 3 hold CRLF digests:
+`eval/results/official_cms1500_freeze_manifest_candidate.json` was **mixed-provenance** and could
+not be satisfied on any platform. Of its 14 entries, 11 held LF digests and 3 held CRLF digests:
 
-| Path | Committed (CRLF) | Correct LF digest |
+| Path | Superseded (CRLF) | Canonical LF digest |
 |---|---|---|
 | `configs/field_policy.yaml` | `f08543f7…` | `4a5536cafa9a6042347006bb2b6ed10ac1cd0e6d16e5ca7a18b1cb01ab904478` |
 | `configs/pipeline.yaml` | `dfb8afae…` | `e0a262d574a5542554af83f36da59ea030a1e4bf43e00071de82a0c5b872076d` |
 | `engine/governor.py` | `04ad4605…` | `07628490a92539a8039d8afdba7f512b7863ea94554d2e2ae9487b5c4797a5a2` |
 
-Adding `.gitattributes` (`eol=lf`) took this from 3/14 correct to 11/14 and **restored** the other
-frozen digests without editing any committed hash. Closing the last three means rewriting a frozen
-artifact, which is a deliberate re-freeze task and is **out of scope for integration work** — see
-hard rule 6. Reported, not papered over.
+Adding `.gitattributes` (`eol=lf`) took this from 3/14 correct to 11/14 and **restored** those
+digests without editing any committed hash; it could not close the remaining three, whose digests
+were never LF digests to begin with.
+
+Those three were corrected under explicit owner approval as a **digest transcription correction,
+not a re-freeze**. The artifact declares `manifest_type: candidate_only_not_frozen`, is read only
+by tests, gates no holdout and underwrites no scored result, so hard rule 6 does not apply — see
+`docs/evaluation/official_cms1500_freeze_readiness.md` for the full provenance record.
+
+The hashed content never changed: each superseded digest is byte-exactly the CRLF rendering of the
+same bytes, and the Git blobs (`36b839a21e`, `e666717788`, `b589d316a4`) are identical to those at
+`8db227a`, where the manifest was last written. The manifest now verifies **14/14**. Tier A remains
+**DO NOT FREEZE**; the Tier C frozen manifest is independent and still verifies **18/18**.
 
 ## Running it
 
