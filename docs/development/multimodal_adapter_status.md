@@ -1,81 +1,124 @@
 # Multimodal adapter — status
 
-**Branch:** `Bhavya` · **Status:** built, tested, **NOT INTEGRATED** · **Default:** disabled
+**Branch:** `integration/multimodal-adapter` · **Status:** integrated as the transport layer
+beneath `engine/vision` · **Default:** disabled · **Real API spend to date:** $0
 
 A provider-independent Tier-2 escalation adapter lives in `engine/escalation/`. It generates
-**one candidate for one field crop** and returns a typed result. Nothing in the production
-pipeline imports it, and it makes no call unless explicitly enabled.
+**one candidate for one field crop** and returns a typed result. `engine/vision/` now delegates
+to it rather than hand-rolling its own HTTP, and no call happens unless explicitly enabled.
 
 ## Why it exists
 
 Official CMS-1500 development currently resolves 46 of 77 populated fields and routes 35 to
-`ESCALATE`. Those escalations have nowhere to go: the only responder is
+`ESCALATE`. Those escalations had nowhere to go: the only responder was
 `engine/vision/offline_engine.py`, a deterministic test double whose accuracy is not evidence
-about any real model. This adapter is the real path those crops will eventually take. Building
-it separately keeps the official geometry and OCR optimisation work on `main` untouched.
+about any real model. This adapter is the real path those crops take.
 
-## What was built
+## Architecture after integration
+
+There is **one** production provider stack. The vision adapters kept the contract the pipeline
+speaks; everything below it moved to `engine/escalation/`.
+
+```
+engine/escalate.py            the rung: policy gate, crop, rung cache, revalidation
+  └── engine/vision/*_engine  pipeline-facing contract (VisionResponse), thin bridge
+        └── engine/escalation/client.py    policy gate, retries, hashing, costing, audit
+              └── providers/*              TRANSPORT ONLY — build a request, read an envelope
+```
 
 | Module | Responsibility |
 |---|---|
 | `engine/escalation/errors.py` | Ten typed categories; retryability decided once, centrally |
-| `engine/escalation/contract.py` | Request/result types, strict parsing, grounding, usage, cost |
-| `engine/escalation/providers/base.py` | Provider interface (transport only) + the strict prompt |
-| `engine/escalation/providers/openai_provider.py` | The one real provider (OpenAI chat completions) |
-| `engine/escalation/providers/fake.py` | Deterministic test doubles — never reachable from config |
+| `engine/escalation/contract.py` | Request/result types, strict parsing, usage, cost |
+| `engine/escalation/cache.py` | Response cache — bill once, stay auditable |
+| `engine/escalation/providers/base.py` | Provider interface + the canonical prompt |
+| `engine/escalation/providers/openai_provider.py` | OpenAI chat-completions transport |
+| `engine/escalation/providers/gemini_provider.py` | Gemini generateContent transport |
+| `engine/escalation/providers/fake.py` | Deterministic test doubles — unreachable from config |
 | `engine/escalation/client.py` | Policy gate, bounded retries, raw-response hashing, safe audit |
-| `configs/multimodal_providers.yaml` | Provider config; `enabled: false` |
-| `.env.example` | Value-free environment template |
+| `engine/vision/openai_engine.py` · `gemini_engine.py` | Bridges: `VisionResponse` in, transport out |
+| `engine/vision/offline_engine.py` | Unchanged deterministic test double; has no transport to share |
 
-Providers are deliberately thin. Parsing, grounding, costing and retry logic live in the client,
-so a second provider cannot introduce a second opinion about what a valid answer is — it never
-sees that question. Adding a provider is a transport subclass, one row in
-`providers/__init__.py::_KINDS`, and a price row in `configs/prices.yaml`.
+Providers are deliberately thin. Parsing, grounding, costing and retry live above them, so a
+second provider cannot introduce a second opinion about what a valid answer is — it never sees
+that question. A test asserts both providers send a **byte-identical prompt**. Adding a provider
+is a transport subclass, one row in `providers/__init__.py::_KINDS`, and a price row in
+`configs/prices.yaml`.
 
 ### Reused, not rebuilt
 
-`engine/cropper.py` (the structural PHI boundary and PNG encoding), `engine/grounding.py` field
-shape patterns, `engine/vision/base.py::expectation_for` and `price_call`,
+`engine/cropper.py` (the structural PHI boundary and PNG encoding), **`engine/grounding.py`**,
+`engine/vision/base.py::PROMPT` / `expectation_for` / `price_call`,
 `engine/ocr/base.py::normalize_text`, and `engine/ledger.py`. The adapter adds no dependency:
-transport is `urllib` from the standard library, matching the existing vision adapters.
+transport is `urllib` from the standard library.
 
-## Response contract
+## Canonical response contract
 
 ```json
-{"value": "visible field value or null", "visible": true, "confidence": 0.97}
+{"value": "visible field value or null", "visible_text": "what the model transcribes",
+ "confidence": 0.97, "reason": "optional, carried, never used as evidence"}
 ```
 
-Rejected, mechanically: invalid JSON; explanatory prose; missing required keys; any key beyond
-those three (a second key means it read a neighbouring box); `confidence` outside 0–1;
-`visible: false` with a non-null value; primitives of the wrong type (`visible` must be a real
-boolean, and `bool` is explicitly excluded from `confidence` despite subclassing `int`); a value
-longer than one form box can hold; and a value whose shape does not match the requested field
-type.
+The adapter originally proposed a 3-key schema with a boolean `visible`. The 4-key schema was
+chosen because it **strictly subsumes** it — `visible = bool(visible_text)` — while the reverse
+is impossible.
+
+`visible_text` is an **evidence channel, not a label**. Grounding rule 3 checks that the value's
+characters actually occur in the model's own transcription; that is the pipeline's primary
+anti-hallucination check, and the offline oracle injects ungrounded answers through the same
+channel. A boolean cannot express either, so adopting it would have silently deleted the check.
+
+Rejected, mechanically: invalid JSON; explanatory prose; missing required keys; unexpected keys
+(a second field means it read a neighbouring box); `confidence` outside 0–1 or a `bool`; wrong
+primitive types; a value longer than one form box can hold; a value whose shape does not match
+the requested field type; and a value not grounded in `visible_text`.
 
 A JSON object embedded in commentary is **rejected, not extracted**. Fishing it out with a regex
-would reward a model that broke the contract, and its next answer would be no more parseable.
+would reward a model that broke the contract.
 
 **The adapter performs no healthcare validation.** NPI checksums, ICD/CPT dictionaries and
 cross-field arithmetic remain `engine/validators/`, applied by the caller on governor re-entry.
 The answer is a candidate, never truth.
 
+## Response cache
+
+Keyed on `provider | model | schema_version | field_name | crop_sha256 | request_id`. Every
+component can change the answer, so every component is in the key. A prompt change means a
+`SCHEMA_VERSION` bump, which **retires stale answers** rather than serving replies produced under
+instructions that no longer exist. The same fix was applied to the pre-existing rung cache in
+`engine/escalate.py`, whose key previously omitted the prompt version entirely.
+
+The cache stores identifiers, hashes, token counts and the parsed answer — **never crop bytes,
+raw response bodies, or prompts**. A test asserts the exact key set of a stored row.
+
+- **Errors are never cached.** A timeout is a property of the moment, not of the question.
+- **Rejected answers are cached.** The call was made and the money was spent.
+- A hit reports `basis: "cache_hit"` with `measured_usd: 0.0` and `previously_measured_usd` set
+  to the original spend, and ledgers as `multimodal_cache_hit`. Zero *incremental* cost is not a
+  free model call, and the two are never summed into one number.
+- Opt-in. The live pipeline passes `cache=None` because `engine/escalate.py` already memoises at
+  the rung level; enabling both would double-cache.
+
 ## Safety properties
 
 - **Disabled by default.** `enabled: false` in tracked config. When disabled no provider object
-  is constructed, so a missing key or a bad endpoint cannot cause a call either. Proven by
-  asserting the fake provider's call count is zero.
+  is constructed, so a missing key or bad endpoint cannot cause a call either. The live bridges
+  raise `RuntimeError` at construction rather than silently no-op'ing — a key alone is not enough.
 - **Crops only.** A request whose region exceeds `max_page_fraction` is refused before the call.
   An image with **no recorded source-page size is also refused** — unverifiable provenance is not
   assumed benign. Page fraction is measured on the region taken *from the page*, not on the
-  encoded image, because `crop_field` upscales small boxes.
-- **Keys from the environment only.** Config names an env var; it never holds a value. The key is
-  read at call time and stored on neither the provider nor the result.
+  encoded image, because `crop_field` upscales small boxes. `engine/escalate.py` therefore passes
+  `page_px` and `region_px` so a live crop can be *proved* to be a crop.
+- **Keys from the environment only.** Config names an env var; it never holds a value. Each
+  provider reads its own key; there is no shared or fallback credential.
 - **Raw responses are hashed and dropped.** A response can contain a transcribed claim value, so
-  persisting one would move PHI into logs. The SHA-256 preserves reproducibility without the
-  payload.
+  persisting one would move PHI into logs.
 - **Audit records report shape, not content**: `has_value`, `value_chars`, `visible`,
-  `confidence`, crop SHA-256, sizes, latency, attempts, usage, cost. No crop bytes, no extracted
-  values, no prompt, no key. Rejection reasons name the *type* that failed, never the value.
+  `visible_text_chars`, `reason_chars`, `confidence`, crop SHA-256, sizes, latency, attempts,
+  usage, cost, `cache_hit`. No crop bytes, no extracted values, no prompt, no key.
+- **Rejection reasons are reduced to audit-safe codes.** `engine/grounding.py` writes messages
+  that quote the value and the transcription, so audit rows carry `reject_codes` — the leading
+  category only. Reusing the full message would have written extracted values into the ledger.
 - **Provider error messages are never surfaced.** Only the machine-readable code/type is
   inspected, since a human-readable message can quote request content.
 - **Synthetic-only.** A request not marked synthetic is refused while `synthetic_data_only` is
@@ -85,33 +128,34 @@ The answer is a candidate, never truth.
 
 `measured_usd` is **provider-reported tokens priced from `configs/prices.yaml`**. It is a
 list-price computation over reported usage, **not a billed invoice amount**; `basis` records
-which it is so no report can quietly promote one to the other.
+which it is so no report can quietly promote one to the other. Bases are
+`measured_usage | estimated_usage | cache_hit | unknown`.
 
 When a provider reports no usage, the fallback estimate covers **text tokens only** and is
 flagged `estimate_excludes_image_tokens` / `estimate_is_lower_bound`. **Image tokens are never
-invented** — no provider in scope reports them separately, so `image_tokens` stays `unknown`
-rather than being back-computed from an unverifiable tile formula. Every absent count stays
-`unknown`; none is defaulted to zero.
+invented** — they are read when a provider reports them (Gemini breaks them out in
+`promptTokensDetails`) and stay `unknown` when it does not, rather than being back-computed from
+an unverifiable tile formula. Every absent count stays `unknown`; none is defaulted to zero.
 
-A rejected answer still reports the cost it incurred. The call was made and the money was spent;
-hiding that would flatter the cost story.
+A rejected answer still reports the cost it incurred. Hiding that would flatter the cost story.
 
 ## Measurement status
 
 | Item | Status |
 |---|---|
-| Real API smoke test | **NOT RUN** — no `OPENAI_API_KEY` in this environment; skipped |
-| Measured API spend | **$0** — zero real calls made in this task |
+| Real API smoke test | **NOT RUN** — opt-in and skipped; not run during integration |
+| Measured API spend | **$0** — zero real calls made |
+| Network access during tests | **None** — proven by severing `socket.connect` under the full suite |
 | Token accounting | Verified against **synthetic provider envelopes only** |
 | Cost arithmetic | Verified against `configs/prices.yaml` list prices, synthetic token counts |
-| Accuracy on escalated fields | **NOT MEASURED** — out of scope; requires integration first |
+| Accuracy on escalated fields | **NOT MEASURED** — requires organiser-data governance first |
 
 No number here is evidence about any real model's accuracy, latency, or cost.
 
 ## Running it
 
 ```bash
-# unit tests — no network, no key, no spend
+# 135 focused tests — no network, no key, no spend
 .\.venv\Scripts\python.exe -m pytest tests/test_multimodal_*.py -q
 
 # opt-in real call: ONE billable request against a freshly rendered synthetic crop
@@ -123,21 +167,15 @@ The smoke test renders its crop in-process from `data_factory` with a seed used 
 asserts on **shape only** — one call is not evidence of accuracy, so asserting that the model
 read a specific string would be an accuracy claim the test cannot support.
 
-## Remaining integration risks
+## Remaining risks
 
-1. **Not wired to the governor.** `engine/escalate.py` still calls `engine/vision/`. Connecting
-   this adapter means routing `ESCALATE` fields through it, re-entering `run_validators`, and
-   re-deciding — none of which is done here.
-2. **Two escalation paths now exist.** `engine/vision/` (schema: `value`/`visible_text`/
-   `confidence`/`reason`) and `engine/escalation/` (schema: `value`/`visible`/`confidence`).
-   Integration must pick one and retire or bridge the other; leaving both live invites a silent
-   divergence in what "grounded" means.
-3. **No response cache.** `engine/escalate.py` has one keyed on crop hash; this adapter has none,
-   so re-running an evaluation would re-bill. `request_id` is already the right key.
-4. **`gpt-5-nano` is unverified against real crops.** Whether it can read a 1-bit legacy CMS-1500
-   field crop at all is unmeasured. The 35 escalated development fields are the natural first
-   test, and that requires organiser-data governance to be resolved first.
-5. **No provider-side zero-retention attestation.** `model_policy.require_zero_retention` is
+1. **No live call has ever been made.** Every transport path is verified against injected
+   openers. Authentication, real rate limits, and real envelopes remain unproven.
+2. **`gpt-5-nano` is unverified against real crops.** Whether it can read a 1-bit legacy
+   CMS-1500 field crop at all is unmeasured. The 35 escalated development fields are the natural
+   first test, and that requires organiser-data governance to be resolved first.
+3. **Not connected to the official benchmark.** Deliberately. `synthetic_data_only` blocks it.
+4. **No provider-side zero-retention attestation.** `model_policy.require_zero_retention` is
    declared in `configs/pipeline.yaml` but nothing verifies the provider honours it.
-6. **Rate limits are untested against a real endpoint.** Backoff is bounded and correct against
+5. **Rate limits are untested against a real endpoint.** Backoff is bounded and correct against
    scripted 429s; real concurrent behaviour under a live quota is unmeasured.
