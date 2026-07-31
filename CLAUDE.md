@@ -34,7 +34,7 @@ declares `Requires-Python <3.13` for *every* published release including the pin
 a different working directory raises `FileNotFoundError` before anything executes.
 
 ```bash
-# tests — 339 collected; chunk the run (see below), ~5 min total across chunks
+# tests — chunk the run (see below); a few minutes total across chunks
 .\.venv\Scripts\python.exe -m pytest tests\ -q
 
 # one file / one test
@@ -72,8 +72,7 @@ Two harnesses use subcommands instead: `python -m eval.day11_frozen {freeze|run|
   run late (`test_day3`, `test_day5`, `test_day6`). The same tests pass in every subset — this is
   memory exhaustion, not a defect, and lowering nothing will "fix" it. Split by file group, e.g.
   `test_day1-3`, `test_day5-7`, `test_day8-11`, `test_official_*`, `test_multimodal_*`.
-  Verified result across chunks: **336 passed, 1 failed, 2 skipped** (the failure is the known
-  mixed-provenance freeze manifest; the skips are the opt-in real-provider smoke test).
+  `HANDOFF.md` carries the current per-chunk counts.
 - Tesseract 5.4.0 lives at `C:\Program Files\Tesseract-OCR\` and is **not on PATH**;
   `engine/ocr/tesseract_engine.py` auto-discovers it (PATH → standard locations → `TESSERACT_CMD`).
   Do not edit PATH to "fix" a Tesseract failure.
@@ -127,10 +126,29 @@ change the YAML — adding a branch to `decide()` is almost always the wrong mov
 | `engine/retry_rung.py` | Crop re-OCR with the secondary engine; engine agreement is computed here and only here |
 | `engine/cropper.py` | The PHI trust boundary — refuses to emit an oversized crop rather than trusting a config flag |
 | `engine/escalate.py` / `grounding.py` / `vision/` | The one paid rung; policy gate → crop → cache → call → grounding → revalidation |
+| `engine/escalation/` | The single provider/transport implementation beneath `engine/vision`; providers are transport only |
 | `engine/ledger.py` | Append-only JSONL cost/latency log; source of every reported number |
 | `data_factory/` | Synthetic CMS-1500 + UB-04, 3 degradation tiers, exact bboxes, ink guardrail |
 | `app/` | Streamlit demo; `service.py` is framework-neutral and calls `run_page` directly |
 | `eval/` | Day-numbered harnesses, `eval/frozen/` (frozen synthetic evidence), `eval/official/` (organiser adapter) |
+
+### The paid rung has one transport layer
+
+`engine/vision/*_engine.py` is the **pipeline-facing contract** (`VisionResponse`) and nothing more —
+a thin bridge. `engine/escalation/` is the **single provider implementation**: policy gate, bounded
+retries, response hashing, cost accounting and audit live in `client.py`, and everything under
+`providers/` is transport only (build a request, read an envelope). Parsing, grounding and costing
+must never move into a provider, or a second provider becomes a second opinion about what a valid
+answer is. Adding a provider is a transport subclass, one row in `providers/__init__.py::_KINDS`,
+and a price row in `configs/prices.yaml`.
+
+The canonical response schema is `value` / `visible_text` / `confidence` / `reason`. **`visible_text`
+is an evidence channel, not a label** — grounding checks that the value's characters actually occur
+in the model's own transcription, which is the primary anti-hallucination check. Never reduce it to
+a boolean `visible`; that silently deletes the check.
+
+The provider is **disabled by default** and `synthetic_data_only` is set. A real provider call costs
+money and must never be made incidentally.
 
 ### Two template families, deliberately separate
 
@@ -152,6 +170,10 @@ expected values, source filenames, crops, or PHI. Rendered diagnostics go to the
 `eval/official/splits/tier_a_split_v1.json` freezes a 3-document development set and an
 **8-document holdout that must not be opened**. Current status is **DO NOT FREEZE** — do not open,
 render, register, crop, OCR, or score the holdout without a new, explicit frozen-scoring task.
+`tier_c_split_v1.json` freezes the UB-04 equivalent, and its **3-document holdout has already been
+run once and is consumed**: the receipt is immutable, the run must never be repeated, and no
+denominator, template, registration, normalization, dictionary, retry profile, validator, governor,
+evaluator, split or manifest may be changed in response to its result.
 `eval/official/cms1500_field_map.yaml` is the authoritative field map, guarded by
 `tests/test_cms1500_field_map.py`, which re-derives every mechanical column from the code it maps.
 
@@ -207,5 +229,28 @@ A judge will test these, so they are correctness constraints on generated prose 
   a defect fix into unfinished feature work.
 - Before staging, scan the diff for PHI, organiser values, source filenames, TIFFs, crops, overlays,
   OCR output, and generated datasets — none of these may ever be committed.
-- Work on `main`. Evidence files under `eval/frozen/` are frozen artifacts; regenerate them only via
-  a deliberate freeze task.
+- Evidence files under `eval/frozen/` are frozen artifacts; regenerate them only via a deliberate
+  freeze task.
+
+### Git collaboration
+
+This checkout is a **fork**, and the two remotes are not interchangeable:
+
+| Remote | Repository | Role |
+|---|---|---|
+| `origin` | `bhavya-sri-khandrika-vsp/ClaimRoute-AI` | Personal fork — the only push target |
+| `upstream` | `iamnawin/ClaimRoute-AI` | Shared trunk — **read-only; never push** |
+
+Push feature work to a named branch on `origin` and let a PR carry it upstream. Never push to
+`upstream/main`, and never push local `main` directly. Confirm after any push that `upstream/main`
+is unchanged.
+
+### Prohibited without a new, explicit task
+
+- Making a **real (paid) provider call**, or enabling the provider by default.
+- Opening, rendering, registering, cropping, OCRing, or scoring **any official holdout** — Tier A or
+  Tier C. Tier C is additionally consumed and must never be rerun.
+- Editing a frozen artifact: freeze manifests, holdout receipts, denominator policy, official
+  benchmark results, governor thresholds, or the frozen synthetic benchmark.
+- Committing PHI, organiser values, extracted values, source filenames, TIFFs, crops, overlays, OCR
+  output, credentials, or generated datasets.

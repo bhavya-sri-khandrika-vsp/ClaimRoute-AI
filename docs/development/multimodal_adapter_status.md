@@ -185,9 +185,17 @@ never releases. The same tests pass in every subset. This is memory exhaustion, 
 it is why `CLAUDE.md` already prescribes chunking.
 
 **No-network proof.** A pytest plugin severs `socket.connect`, `connect_ex`, `create_connection`,
-`getaddrinfo` and `ssl.SSLContext.wrap_socket`. A positive control confirms the guard actually
-bites (it raises on a blackholed connect, and without the guard the same test instead hangs
-attempting a real connection), so the green run is meaningful rather than vacuous.
+`getaddrinfo` and `ssl.SSLContext.wrap_socket`; the suite then passes 135/135 with 2 skips.
+
+A green run under an unverified guard would prove nothing, so the guard is checked directly: with
+it installed, each of `socket.create_connection`, `socket.getaddrinfo` and `socket.socket.connect`
+is confirmed to be the blocking stub and to raise `NetworkAccessAttempted` before reaching the OS,
+targeting `192.0.2.1` (TEST-NET-1, RFC 5737) and a `.invalid` name (RFC 6761) so nothing real could
+be contacted even if the guard were absent. That direct check is the proof of record.
+
+A pytest-wrapped version of the same control is **not** reliable on Windows: it hangs partway
+through even when the guard is confirmed installed and the first assertion has passed. The cause
+was not root-caused; it is a probe harness, not repository code, and no claim here rests on it.
 
 **Request policy, proven with the adapter deliberately ENABLED:** a full page and a half page are
 both refused by `engine/cropper.py` before a request object can be constructed; a crop with no

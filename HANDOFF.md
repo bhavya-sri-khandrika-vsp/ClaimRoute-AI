@@ -1,5 +1,77 @@
 # Handoff — claims-engine (Day 11 frozen evidence verified)
 
+## CURRENT STATE — cross-account handoff (31 Jul 2026)
+
+Read this block first. It is written to be sufficient for a **different Claude account with no
+chat history** to resume safely. Branch-specific recovery detail lives in
+`docs/development/multimodal_account_handoff.md`; durable findings live in `docs/MEMORY.md`.
+
+| Item | Value |
+|---|---|
+| Current branch | `integrate/multimodal-final` |
+| Current HEAD | the commit carrying this entry (`docs: add cross-account multimodal handoff`) |
+| Latest pushed commit before it | `d4d43f0` — `docs: record the verified Python 3.12 environment` |
+| Branch start point | `022490f` — `docs: record the integrated multimodal architecture` |
+| `origin` | `bhavya-sri-khandrika-vsp/ClaimRoute-AI` — the only push target; branch tracks `origin/integrate/multimodal-final` |
+| `upstream` | `iamnawin/ClaimRoute-AI` at `a2ffd69` — **never pushed to, unchanged** |
+| `main` (local) | `022490f`, **not pushed**; `origin/main` is an older fork state at `2e05052` |
+| Merge status | **Not merged.** No PR opened yet |
+
+**Work completed on this branch.** The provider-independent Tier-2 multimodal adapter is integrated
+and unified onto a single transport layer. `engine/vision/` remains the pipeline-facing contract
+(`VisionResponse`) and is now a thin bridge; `engine/escalation/` is the single provider
+implementation, with `providers/` reduced to transport only. Canonical response schema is
+`value` / `visible_text` / `confidence` / `reason`. A response cache bills once while staying
+auditable, storing identifiers, hashes, token counts and the parsed answer — never crop bytes, raw
+response bodies, or prompts. Full detail: `docs/development/multimodal_adapter_status.md`.
+
+**Multimodal integration status: COMPLETE and integrated, disabled by default.** The diff against
+`upstream/main` is 28 files, +4065/-128, and touches no official, Tier C, frozen, holdout,
+benchmark, governor, `field_policy` or `pipeline.yaml` surface.
+
+**Environment status: rebuilt and verified.** Python **3.12.13** (via `uv 0.11.32`) — mandatory,
+because every published `rapidocr-onnxruntime` release declares `Requires-Python <3.13`. Native
+**Tesseract 5.4.0.20240606** installed at `C:\Program Files\Tesseract-OCR\`; it is deliberately not
+on PATH and `engine/ocr/tesseract_engine.py` auto-discovers it. `rapidocr-onnxruntime 1.4.4`,
+`onnxruntime 1.28.0`, `opencv-python 5.0.0.93`, `pytesseract 0.3.13`, numpy 2.4.6, pillow 12.3.0.
+
+| Suite | Result |
+|---|---|
+| Focused multimodal (`tests/test_multimodal_*.py`) | **135 passed** |
+| Focused multimodal + `tests/integration/`, sockets severed | **135 passed, 2 skipped** |
+| Full suite, run in chunks | **336 passed, 1 failed, 2 skipped** |
+
+**Skipped tests (2):** the opt-in real-provider smoke test. It stays skipped unless *both*
+`CLAIMROUTE_REAL_PROVIDER_SMOKE=1` and a provider key are present.
+
+**Known failure (1): `test_candidate_freeze_manifest_is_deterministic_and_nonvolatile`.** Pre-existing
+frozen-artifact defect, unrelated to the adapter. `eval/results/official_cms1500_freeze_manifest_candidate.json`
+is mixed-provenance: 11 of 14 entries hold LF digests, 3 hold CRLF digests, so **no checkout on any
+platform satisfies it**. The correct LF digests are recorded in
+`docs/development/multimodal_adapter_status.md`. Deliberately not fixed — rewriting a frozen artifact
+is a re-freeze decision (hard rule 6).
+
+**Real-provider call status: NONE, ever. Measured API spend: $0.** The provider is disabled by
+default; when disabled no provider object is constructed, so a stray key cannot cause a call.
+
+**Security scan result: clean.** No credentials, no PHI, none of the 18 organiser source IDs, no
+extracted values, no crops, no raw provider responses in the tracked diff. `.env` and the multimodal
+cache file are gitignored. Request policy re-proved with the adapter deliberately *enabled*: a full
+page and a half page are refused by `engine/cropper.py` before a request object exists; an
+unprovenanced crop is refused `UNSUPPORTED_IMAGE`; a non-synthetic request is refused
+`CONFIGURATION_ERROR`.
+
+**Frozen input status: unchanged.** No official holdout, Tier C input, receipt, denominator policy,
+benchmark result, governor threshold, or frozen synthetic artifact was read or modified.
+
+**Current blocker:** the freeze-manifest re-freeze decision. It is the only red test and it cannot
+be resolved by any environment change — it needs an owner decision.
+
+**Next exact safe task:** decide the re-freeze — either re-freeze the three stale entries under an
+all-LF checkout in a dedicated freeze commit, or record in `docs/` why the artifact stands as-is.
+Then open the PR for `integrate/multimodal-final` into `upstream/main`. Do **not** run any holdout,
+make a real provider call, or tune a threshold to close it.
+
 ## Session log - 31 Jul 2026 (multimodal integration branch pushed, environment rebuilt)
 
 Started from `main` at `022490f` (integrated multimodal adapter), working tree clean. **No official

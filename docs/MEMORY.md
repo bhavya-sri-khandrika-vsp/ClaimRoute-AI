@@ -1,6 +1,52 @@
 
 # ClaimRoute project memory
 
+## Multimodal integration and environment - 31 Jul 2026
+
+Durable findings. These outlive the branch and should not be re-derived.
+
+**Architecture**
+
+- `engine/vision/` is the **pipeline-facing bridge** — it owns the `VisionResponse` contract the
+  pipeline speaks and nothing else. `engine/escalation/` is the **single provider implementation**.
+- Everything under `engine/escalation/providers/` is **transport only**: build a request, read an
+  envelope. Parsing, grounding, costing and retry live above it in `client.py`. Keep it that way, or
+  a second provider becomes a second opinion about what a valid answer is.
+- The canonical multimodal response is **`value`, `visible_text`, `confidence`, `reason`**.
+- **`visible_text` is required.** It is an evidence channel, not a label: grounding checks that the
+  value's characters actually occur in the model's own transcription, and that is the primary
+  hallucination check. A boolean `visible` cannot express it — `visible = bool(visible_text)` holds
+  one way only. Never reduce the schema.
+- Response-cache keys include the schema version, so a prompt change retires stale answers instead
+  of serving replies produced under instructions that no longer exist.
+
+**Environment**
+
+- **Python 3.12 is mandatory** for `rapidocr-onnxruntime`: every published release declares
+  `Requires-Python <3.13`. On 3.13 the install silently resolves to nothing and the Tier-1 path
+  fails at import. Verified working: 3.12.13.
+- **Tesseract 5.4 must be installed locally** for the retry rung. It lives at
+  `C:\Program Files\Tesseract-OCR\` and is deliberately **not on PATH**;
+  `engine/ocr/tesseract_engine.py` auto-discovers it. Do not edit PATH and do not change code to
+  hide its absence.
+- **The full OCR test suite needs chunked execution on a 16 GB machine.** Every OCR-touching test
+  builds an ONNX session the process never releases, so a single-process run dies with onnxruntime
+  `bad allocation` and the failures land on whichever tests happen to run late. This is memory
+  exhaustion, not a defect; the same tests pass in every subset.
+
+**Constraints**
+
+- The **freeze manifest contains mixed LF/CRLF provenance** —
+  `eval/results/official_cms1500_freeze_manifest_candidate.json` holds LF digests for 11 of 14
+  entries and CRLF digests for 3, so no checkout on any platform satisfies it. `.gitattributes`
+  (`eol=lf`) took it from 3/14 to 11/14 without editing a committed hash. Closing the last three is
+  a deliberate re-freeze decision, not a bug fix.
+- **The Tier C frozen holdout must not be rerun.** It ran once, the receipt is immutable, and the
+  run is consumed.
+- **Real-provider smoke testing must use a newly generated synthetic crop first** — rendered
+  in-process from `data_factory` with a seed used nowhere else, asserting on shape only. One call is
+  not evidence of accuracy. It requires both an explicit opt-in flag and a key, and it costs money.
+
 ## Official Tier C frozen holdout - 31 Jul 2026
 
 - Started from clean synchronized `main` at `cf34b8b`; manifest SHA-256
