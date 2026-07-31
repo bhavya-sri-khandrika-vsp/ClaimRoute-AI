@@ -1,5 +1,43 @@
 # Handoff — claims-engine (Day 11 frozen evidence verified)
 
+## Session log - 31 Jul 2026 (multimodal integration branch pushed, environment rebuilt)
+
+Started from `main` at `022490f` (integrated multimodal adapter), working tree clean. **No official
+holdout, Tier C input, receipt, denominator policy, benchmark result, governor threshold, or frozen
+synthetic artifact was read or changed in this session.** The integration diff against
+`upstream/main` (`a2ffd69`) touches only multimodal surfaces — 28 files, +4065/-128 — and contains
+none of the 18 organiser source ids, no credentials, no crops, and no raw provider responses.
+
+Preserved the work on a new branch `integrate/multimodal-final`, pushed to **origin only**
+(`https://github.com/bhavya-sri-khandrika-vsp/ClaimRoute-AI`). `upstream/main` was not pushed to and
+is unchanged at `a2ffd69`; `origin/main` is untouched at `2e05052`.
+
+Rebuilt the environment on **Python 3.12.13** via `uv 0.11.32`, and installed native **Tesseract
+5.4.0.20240606** to `C:\Program Files\Tesseract-OCR\` (not on PATH; `engine/ocr/tesseract_engine.py`
+auto-discovers it — no PATH edit, no code change). `rapidocr-onnxruntime 1.4.4` now installs, which
+it cannot on 3.13.
+
+This retired **six** environment-only failures: `test_day5`, `test_day6`, `test_day11_ui`,
+`test_day7::test_retry_rung_logs_cost_and_revalidates`, and both
+`..._retry_reenters_validation_and_governor` tests. Focused multimodal: **135 passed**; with
+sockets severed plus `tests/integration/`: **135 passed, 2 skipped**. Full suite run in chunks:
+**336 passed, 1 failed, 2 skipped**.
+
+The one remaining failure is `test_candidate_freeze_manifest_is_deterministic_and_nonvolatile`, a
+pre-existing frozen-artifact defect unrelated to the adapter: the committed manifest holds LF
+digests for 11 of 14 entries and CRLF digests for `configs/field_policy.yaml`,
+`configs/pipeline.yaml` and `engine/governor.py`, so **no checkout on any platform satisfies it**.
+Correct LF digests are recorded in `docs/development/multimodal_adapter_status.md`. Not fixed here —
+rewriting a frozen artifact is a deliberate re-freeze decision (hard rule 6).
+
+Note also that the full suite can no longer be run in a single process on a 16 GB machine: OCR
+tests accumulate ONNX sessions until onnxruntime raises `bad allocation`. Chunk it.
+
+Next exact task: decide the freeze-manifest re-freeze (re-freeze the three stale entries under an
+all-LF checkout, or record why the artifact stays as-is), then open the PR for
+`integrate/multimodal-final`. The provider remains disabled by default and no real API call has
+ever been made — measured spend $0.
+
 ## Session log - 31 Jul 2026 (official Tier C frozen holdout)
 
 Started from clean synchronized `main` at `cf34b8b`. The frozen manifest SHA-256 was

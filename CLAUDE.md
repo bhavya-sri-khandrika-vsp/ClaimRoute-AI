@@ -34,7 +34,7 @@ declares `Requires-Python <3.13` for *every* published release including the pin
 a different working directory raises `FileNotFoundError` before anything executes.
 
 ```bash
-# tests — full suite ~90 s, 152 passing as of the last handoff
+# tests — 339 collected; chunk the run (see below), ~5 min total across chunks
 .\.venv\Scripts\python.exe -m pytest tests\ -q
 
 # one file / one test
@@ -66,6 +66,14 @@ Two harnesses use subcommands instead: `python -m eval.day11_frozen {freeze|run|
 
 - Shell calls are independent and long runs get killed — **chunk everything** with `--limit` and
   rely on the resumable JSONL rows.
+- **The full test suite must also be chunked on a 16 GB machine.** Run end-to-end in one process it
+  dies with onnxruntime `RUNTIME_EXCEPTION ... bad allocation`: every OCR-touching test builds an
+  ONNX session that the process never releases, so the failures land on whichever tests happen to
+  run late (`test_day3`, `test_day5`, `test_day6`). The same tests pass in every subset — this is
+  memory exhaustion, not a defect, and lowering nothing will "fix" it. Split by file group, e.g.
+  `test_day1-3`, `test_day5-7`, `test_day8-11`, `test_official_*`, `test_multimodal_*`.
+  Verified result across chunks: **336 passed, 1 failed, 2 skipped** (the failure is the known
+  mixed-provenance freeze manifest; the skips are the opt-in real-provider smoke test).
 - Tesseract 5.4.0 lives at `C:\Program Files\Tesseract-OCR\` and is **not on PATH**;
   `engine/ocr/tesseract_engine.py` auto-discovers it (PATH → standard locations → `TESSERACT_CMD`).
   Do not edit PATH to "fix" a Tesseract failure.

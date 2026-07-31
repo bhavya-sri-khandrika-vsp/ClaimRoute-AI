@@ -1,7 +1,7 @@
 # Multimodal adapter — status
 
-**Branch:** `integration/multimodal-adapter` · **Status:** integrated as the transport layer
-beneath `engine/vision` · **Default:** disabled · **Real API spend to date:** $0
+**Branch:** `integrate/multimodal-final` (pushed to `origin`) · **Status:** integrated as the
+transport layer beneath `engine/vision` · **Default:** disabled · **Real API spend to date:** $0
 
 A provider-independent Tier-2 escalation adapter lives in `engine/escalation/`. It generates
 **one candidate for one field crop** and returns a typed result. `engine/vision/` now delegates
@@ -151,6 +151,64 @@ A rejected answer still reports the cost it incurred. Hiding that would flatter 
 | Accuracy on escalated fields | **NOT MEASURED** — requires organiser-data governance first |
 
 No number here is evidence about any real model's accuracy, latency, or cost.
+
+## Verified environment (31 Jul 2026)
+
+The venv was rebuilt on **Python 3.12.13** (via `uv 0.11.32`), which is what makes
+`rapidocr-onnxruntime` installable at all — every published release declares
+`Requires-Python <3.13`.
+
+| Component | Version |
+|---|---|
+| Python | 3.12.13 |
+| rapidocr-onnxruntime | 1.4.4 |
+| onnxruntime | 1.28.0 |
+| opencv-python | 5.0.0.93 (transitive; see README licence table) |
+| pytesseract | 0.3.13 |
+| Tesseract (native) | 5.4.0.20240606, `C:\Program Files\Tesseract-OCR\` — **not on PATH**, auto-discovered |
+| numpy / pillow | 2.4.6 / 12.3.0 |
+
+**Test results on this environment**
+
+| Suite | Result |
+|---|---|
+| Focused multimodal (6 files) | **135 passed** |
+| Focused multimodal + `tests/integration/`, sockets severed | **135 passed, 2 skipped** |
+| Full suite (run in chunks) | **336 passed, 1 failed, 2 skipped** |
+
+The single failure is `test_candidate_freeze_manifest_is_deterministic_and_nonvolatile` — a
+pre-existing frozen-artifact defect, unrelated to this adapter. See the re-freeze note below.
+
+**The full suite must be run in chunks on a 16 GB machine.** Run end-to-end in one process it
+fails with onnxruntime `bad allocation`: each OCR-touching test builds an ONNX session the process
+never releases. The same tests pass in every subset. This is memory exhaustion, not a defect — and
+it is why `CLAUDE.md` already prescribes chunking.
+
+**No-network proof.** A pytest plugin severs `socket.connect`, `connect_ex`, `create_connection`,
+`getaddrinfo` and `ssl.SSLContext.wrap_socket`. A positive control confirms the guard actually
+bites (it raises on a blackholed connect, and without the guard the same test instead hangs
+attempting a real connection), so the green run is meaningful rather than vacuous.
+
+**Request policy, proven with the adapter deliberately ENABLED:** a full page and a half page are
+both refused by `engine/cropper.py` before a request object can be constructed; a crop with no
+recorded page size is refused `UNSUPPORTED_IMAGE`; a non-synthetic request is refused
+`CONFIGURATION_ERROR`. Only a genuine small field crop reaches the provider path.
+
+## Outstanding: frozen manifest re-freeze decision
+
+`eval/results/official_cms1500_freeze_manifest_candidate.json` is **mixed-provenance** and cannot
+be satisfied on any platform. Of its 14 entries, 11 hold LF digests and 3 hold CRLF digests:
+
+| Path | Committed (CRLF) | Correct LF digest |
+|---|---|---|
+| `configs/field_policy.yaml` | `f08543f7…` | `4a5536cafa9a6042347006bb2b6ed10ac1cd0e6d16e5ca7a18b1cb01ab904478` |
+| `configs/pipeline.yaml` | `dfb8afae…` | `e0a262d574a5542554af83f36da59ea030a1e4bf43e00071de82a0c5b872076d` |
+| `engine/governor.py` | `04ad4605…` | `07628490a92539a8039d8afdba7f512b7863ea94554d2e2ae9487b5c4797a5a2` |
+
+Adding `.gitattributes` (`eol=lf`) took this from 3/14 correct to 11/14 and **restored** the other
+frozen digests without editing any committed hash. Closing the last three means rewriting a frozen
+artifact, which is a deliberate re-freeze task and is **out of scope for integration work** — see
+hard rule 6. Reported, not papered over.
 
 ## Running it
 
