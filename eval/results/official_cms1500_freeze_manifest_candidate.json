@@ -34,11 +34,11 @@
     },
     {
       "path": "configs/field_policy.yaml",
-      "sha256": "f08543f7f07c97a46c1c171960578d46e4f87d98114ad224353beb94c86244bd"
+      "sha256": "4a5536cafa9a6042347006bb2b6ed10ac1cd0e6d16e5ca7a18b1cb01ab904478"
     },
     {
       "path": "configs/pipeline.yaml",
-      "sha256": "dfb8afaef089ee08720d96d37b6c92717874320d184a9c90d67957058ddb4811"
+      "sha256": "e0a262d574a5542554af83f36da59ea030a1e4bf43e00071de82a0c5b872076d"
     },
     {
       "path": "configs/prices.yaml",
@@ -50,7 +50,7 @@
     },
     {
       "path": "engine/governor.py",
-      "sha256": "04ad46057364f79beadcccea9423f50bfa578ad3655c3b2296a02c6edd52e1b2"
+      "sha256": "07628490a92539a8039d8afdba7f512b7863ea94554d2e2ae9487b5c4797a5a2"
     },
     {
       "path": "eval/official/evaluator.py",
