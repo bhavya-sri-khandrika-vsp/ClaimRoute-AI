@@ -26,7 +26,11 @@ implementation, with `providers/` reduced to transport only. Canonical response 
 auditable, storing identifiers, hashes, token counts and the parsed answer — never crop bytes, raw
 response bodies, or prompts. Full detail: `docs/development/multimodal_adapter_status.md`.
 
-**Multimodal integration status: COMPLETE and integrated, disabled by default.** The diff against
+**Multimodal status: code-complete and wired, disabled by default — NOT proven against a real
+provider.** The route from governor decision to provider response is structurally complete, but
+every tracked non-test caller selects `offline-oracle` or disables escalation, so **no real provider
+call has completed through the application path**; measured spend is $0 and real-provider accuracy,
+latency and token cost are unproven. The diff against
 `upstream/main` is 28 files, +4065/-128, and touches no official, Tier C, frozen, holdout,
 benchmark, governor, `field_policy` or `pipeline.yaml` surface.
 

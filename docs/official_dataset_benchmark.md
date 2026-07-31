@@ -50,9 +50,16 @@ The recorded terminal `HUMAN_REVIEW` rate was 0%, but this is not a resolution c
 `RETRY`/`ESCALATE` fields were not converted to human review because this safety run disabled retry
 and all external escalation.
 
-The near-zero field accuracy is a valid failure signal: synthetic red-grid templates do not align
-to the organiser's legacy monochrome CMS/UB layouts, and Tier D needs an organiser-confirmed
-required-field subset. Do not quote the synthetic 99.716% result as official-dataset accuracy.
+The near-zero field accuracy **in the table above** is a valid failure signal for that first
+exploratory run: it used synthetic red-grid templates, which do not align to the organiser's legacy
+monochrome CMS/UB layouts, and Tier D needs an organiser-confirmed required-field subset. Do not
+quote the synthetic 99.716% result as official-dataset accuracy.
+
+**Scope note.** That table records the *first run only* and is retained as history. It is
+**superseded for Tier C**, where official monochrome registration and a frozen template later
+produced 36/42 normalized (85.714%) on the one-time holdout — see the Tier C section above and
+`docs/evaluation/official_ub04_holdout.md`. It still stands for Tiers A, B and D. The two must never
+be quoted together or averaged: they use different templates, denominators and populations.
 
 ## Safety controls
 

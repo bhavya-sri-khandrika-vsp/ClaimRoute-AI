@@ -63,10 +63,23 @@ receipts are under `eval/frozen/`.
 
 The separate local-only adapter under `eval/official/` decoded all 30 organiser TIFF containers
 (67 pages) and parsed the supplied NSF/UB expected-output records without committing source data or
-values. The first run is **not an authoritative official benchmark**: four record links abstained,
-and the legacy monochrome layouts do not align with the synthetic red-grid templates. No combined
-official score is published. See `docs/official_dataset_benchmark.md` for the PHI-safe receipt,
-limitations, organiser questions, and exact rerun command.
+values. The first exploratory run was **not an authoritative official benchmark**: four record links
+abstained, and the legacy monochrome layouts do not align with the synthetic red-grid templates.
+
+**Official results are reported per tier and are never combined into one number.** Since that first
+run, official monochrome templates and registration were built, and one tier was frozen and scored:
+
+| Tier | Form | Status |
+|---|---|---|
+| A | CMS-1500 (02-12) | Development only, ~46/77 normalized — **DO NOT FREEZE**; 8 holdout documents untouched, **no holdout score exists** |
+| B | mixed | Claim-page selection 4/4, attachment rejection 15/15; **no complete field benchmark** (depends on the Tier A template) |
+| C | UB-04 | **36/42 normalized (85.714%)**, critical 16/18 (88.889%), registration 3/3, 0 external calls, $0 measured spend — a **consumed one-time frozen holdout under a provisional denominator policy**, not a universal UB-04 benchmark |
+| D | unstructured | Minimally implemented; exact extraction ~1/168 |
+
+**No combined official score is published, and none is valid.** See
+`docs/official_dataset_benchmark.md` for the PHI-safe receipt, `docs/evaluation/official_ub04_holdout.md`
+for the Tier C evidence boundary and unavailable telemetry, and
+`docs/development/project_completion_status.md` for the authoritative current state.
 
 ## Licensing
 

@@ -211,9 +211,12 @@ Durable findings. These outlive the branch and should not be re-derived.
   for 26 and abstained for four; no combined official score is valid.
 - Tier B measured 4/4 claim-page selection and 15/15 attachment rejection on linked,
   page-evaluable items. All 21 input pages remain in its cost denominator.
-- Exact official results were A 0/299, B 0/121, C 0/105, D 1/168. This exposes a real layout
-  incompatibility: frozen synthetic templates use red-grid coordinates while official scans are
-  1-bit legacy layouts. Never substitute the 99.716% frozen synthetic result.
+- Exact official results **on this first run** were A 0/299, B 0/121, C 0/105, D 1/168. This
+  exposes a real layout incompatibility: frozen synthetic templates use red-grid coordinates while
+  official scans are 1-bit legacy layouts. Never substitute the 99.716% frozen synthetic result.
+  **Superseded for Tier C** by the later official monochrome registration and frozen holdout —
+  36/42 normalized (85.714%) under a provisional denominator policy. Still current for A, B and D.
+  Report official results per tier; never combine or average them.
 - Local run was approximately $0.0000291/input page at the configured vCPU price and 28.32
   pages/minute; external calls/spend remained zero.
 - Repository reports contain no OCR/expected values: only opaque source IDs, field names,

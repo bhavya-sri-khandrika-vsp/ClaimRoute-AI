@@ -218,8 +218,27 @@ A judge will test these, so they are correctness constraints on generated prose 
 4. Label every number **MEASURED**, **PROJECTED**, or **CONFIGURED ASSUMPTION**. Cache hits and
    grounding rejections are reported separately so neither flatters the cost story.
 5. The 99.716% headline is a **frozen synthetic** result. Never convert it into a real-claims,
-   real-provider, production-scale, or official-dataset claim — official exact-field results are
-   currently near-zero and that failure must not be papered over with synthetic evidence.
+   real-provider, production-scale, or official-dataset claim, and never let synthetic evidence
+   stand in for an official number.
+6. **Official results are reported per tier, never as one number.** Each tier has its own
+   population, denominator and status, and they are not commensurable:
+
+   | Tier | Form | Status |
+   |---|---|---|
+   | A | CMS-1500 (02-12) | Development only, ~46/77 normalized. **DO NOT FREEZE.** 8 holdout documents untouched; **no Tier A holdout score exists** |
+   | B | mixed / attachments | Claim-page selection 4/4 and attachment rejection 15/15 are proven; **no complete field benchmark**, and it depends on the Tier A template |
+   | C | UB-04 | **Consumed frozen holdout: 36/42 normalized (85.714%)**, critical 16/18 (88.889%), registration 3/3, 0 external calls, $0 measured spend, under a **provisional denominator policy** |
+   | D | unstructured | Minimally implemented; exact extraction ~1/168 |
+
+   Never combine these into a single "official accuracy" unless a valid frozen cross-tier
+   methodology has been approved. Tier C's number always travels with the words *provisional
+   denominator policy* and *consumed one-time holdout*; it is not a universal UB-04 benchmark.
+7. **A provider adapter existing is not evidence of a real provider call.** `engine/escalation/`
+   and both transports are implemented and tested against injected openers, but no real call has
+   completed through the application path, measured provider spend is **$0**, and real-provider
+   accuracy, latency and token cost are **unproven**. Say "implemented" or "wired", never
+   "integrated with" or "running on" a named model. Offline-oracle output is never described as
+   measured provider performance (see rule 3).
 
 ## Session conventions
 

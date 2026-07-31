@@ -1,7 +1,13 @@
 # Multimodal adapter — status
 
-**Branch:** `integrate/multimodal-final` (pushed to `origin`) · **Status:** integrated as the
-transport layer beneath `engine/vision` · **Default:** disabled · **Real API spend to date:** $0
+**Branch:** `integrate/multimodal-final` (pushed to `origin`) · **Status:** implemented and wired as
+the transport layer beneath `engine/vision` · **Default:** disabled · **Real API spend to date:** $0
+
+> **Scope of "wired".** The route from governor decision to provider response is structurally
+> complete, but **every tracked non-test caller selects `offline-oracle` or disables escalation**:
+> `app/service.py` hardcodes the oracle, and the eval harnesses pass `run_escalate=False`. **No real
+> provider call has completed through the application path.** A provider adapter existing is not
+> evidence of a real provider call; real-provider accuracy, latency and token cost are unproven.
 
 A provider-independent Tier-2 escalation adapter lives in `engine/escalation/`. It generates
 **one candidate for one field crop** and returns a typed result. `engine/vision/` now delegates
