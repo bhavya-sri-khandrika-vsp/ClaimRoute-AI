@@ -10,7 +10,8 @@ import pytest
 from PIL import Image
 
 from engine.escalation.contract import (CostBreakdown, CropImage, MultimodalRequest,
-                                        UsageMetadata, ground_answer, parse_answer)
+                                        UsageMetadata, ground_answer, parse_answer,
+                                        reject_code)
 
 # A synthetic NPI with a valid Luhn check digit, invented for these tests.
 SYNTHETIC_NPI = "1393521955"
@@ -21,8 +22,17 @@ def _crop(w=80, h=30):
 
 
 def _body(**kw):
-    payload = {"value": "ACME CLINIC", "visible": True, "confidence": 0.97}
+    """The canonical four-key response (engine/vision/base.py::PROMPT).
+
+    `visible_text` defaults to mirroring `value`, which is what an honest read
+    looks like: the model transcribes what it sees and reports it as the value.
+    Tests that need a hallucination set the two apart deliberately.
+    """
+    payload = {"value": "ACME CLINIC", "visible_text": "ACME CLINIC",
+               "confidence": 0.97, "reason": "single value visible in crop"}
     payload.update(kw)
+    if "value" in kw and "visible_text" not in kw and isinstance(kw["value"], str):
+        payload["visible_text"] = kw["value"]
     return json.dumps(payload)
 
 
@@ -68,11 +78,11 @@ def test_valid_response_parses():
 
 def test_json_code_fence_is_tolerated():
     payload, rejects = parse_answer("```json\n" + _body() + "\n```")
-    assert rejects == [] and payload["visible"] is True
+    assert rejects == [] and payload["visible_text"] == "ACME CLINIC"
 
 
 def test_invalid_json_is_rejected():
-    payload, rejects = parse_answer('{"value": "x", "visible": true,}')
+    payload, rejects = parse_answer('{"value": "x", "visible_text": "x",}')
     assert payload is None and "invalid JSON" in rejects[0]
 
 
@@ -87,13 +97,21 @@ def test_explanatory_prose_is_rejected_not_mined_for_json():
 
 
 def test_missing_required_key_is_rejected():
-    payload, rejects = parse_answer(json.dumps({"value": "x", "visible": True}))
+    payload, rejects = parse_answer(json.dumps({"value": "x", "visible_text": "x"}))
     assert payload is None and "missing required keys" in rejects[0]
     assert "confidence" in rejects[0]
 
 
+def test_reason_is_optional_not_required():
+    # `reason` carries no evidentiary weight, so its absence is not a contract
+    # breach. Rejecting on it would burn a paid call over a cosmetic omission.
+    payload, rejects = parse_answer(
+        json.dumps({"value": "x", "visible_text": "x", "confidence": 0.9}))
+    assert rejects == [] and payload is not None
+
+
 def test_multiple_unrelated_fields_are_rejected():
-    body = json.dumps({"value": "x", "visible": True, "confidence": 0.9,
+    body = json.dumps({"value": "x", "visible_text": "x", "confidence": 0.9,
                        "patient_name": "OTHER, BOX", "total_charge": "125.00"})
     payload, rejects = parse_answer(body)
     assert payload is None
@@ -119,6 +137,37 @@ def test_grounded_answer_is_accepted():
     assert answer.value == SYNTHETIC_NPI and answer.visible is True
 
 
+def test_value_absent_from_visible_text_is_rejected_as_ungrounded():
+    """The check the boolean schema could not express.
+
+    The model reports a clean, correctly shaped, validator-passing NPI that does
+    not appear in its OWN transcription. That is the hallucination signature this
+    architecture exists to catch, and it is only catchable because visible_text
+    is an evidence channel rather than a yes/no flag.
+    """
+    payload, _ = parse_answer(_body(value=SYNTHETIC_NPI,
+                                    visible_text="1393521900", confidence=0.99))
+    answer, rejects = ground_answer(payload, "billing_provider_npi")
+    assert answer is None
+    assert any("ungrounded" in r for r in rejects)
+
+
+def test_value_with_no_visible_text_evidence_is_rejected():
+    payload, _ = parse_answer(_body(value="ACME CLINIC", visible_text=""))
+    answer, rejects = ground_answer(payload, "billing_provider_name")
+    assert answer is None
+    assert rejects == ["no visible_text evidence supplied"]
+
+
+def test_punctuation_differences_do_not_break_grounding():
+    # We WANT the model to normalise spacing/punctuation between what it sees and
+    # what it reports; only invented CHARACTERS should fail the check.
+    payload, _ = parse_answer(_body(value="SMITH, JOHN",
+                                    visible_text="SMITH,  JOHN"))
+    answer, rejects = ground_answer(payload, "patient_name")
+    assert rejects == [] and answer.value == "SMITH, JOHN"
+
+
 @pytest.mark.parametrize("confidence", [-0.1, 1.1, 42])
 def test_confidence_outside_zero_to_one_is_rejected(confidence):
     payload, _ = parse_answer(_body(confidence=confidence))
@@ -126,33 +175,36 @@ def test_confidence_outside_zero_to_one_is_rejected(confidence):
     assert answer is None and "outside 0-1" in rejects[0]
 
 
-def test_visible_false_with_a_value_is_rejected():
-    payload, _ = parse_answer(_body(value="ACME CLINIC", visible=False))
-    answer, rejects = ground_answer(payload, "billing_provider_name")
-    assert answer is None
-    assert rejects == ["visible=false with a non-null value"]
-
-
-def test_visible_false_with_null_value_is_a_legitimate_blank():
-    payload, _ = parse_answer(_body(value=None, visible=False, confidence=0.0))
+def test_blank_box_is_legitimate_on_an_optional_field():
+    payload, _ = parse_answer(_body(value=None, visible_text="", confidence=0.0))
     answer, rejects = ground_answer(payload, "diagnosis_code_b")
     assert rejects == [] and answer.value is None and answer.visible is False
 
 
+def test_blank_box_is_rejected_on_a_required_field():
+    # Whether blank is acceptable is a field-policy question, and it is answered
+    # in exactly one place for both escalation paths.
+    payload, _ = parse_answer(_body(value=None, visible_text="", confidence=0.0))
+    answer, rejects = ground_answer(payload, "diagnosis_code_a")
+    assert answer is None
+    assert rejects == ["empty value on a non-optional field"]
+
+
 def test_empty_string_value_is_normalised_to_none():
-    payload, _ = parse_answer(_body(value="", visible=False, confidence=0.1))
+    payload, _ = parse_answer(_body(value="", visible_text="", confidence=0.1))
     answer, rejects = ground_answer(payload, "diagnosis_code_b")
     assert rejects == [] and answer.value is None
 
 
-@pytest.mark.parametrize("value,visible,confidence", [
-    (123, True, 0.9),            # value must be a string or null
-    ("x", "yes", 0.9),           # visible must be a real boolean
-    ("x", True, "0.9"),          # confidence must be a number
-    ("x", True, True),           # bool is not a confidence, despite subclassing int
+@pytest.mark.parametrize("value,visible_text,confidence", [
+    (123, "x", 0.9),             # value must be a string or null
+    ("x", False, 0.9),           # visible_text must be a string
+    ("x", "x", "0.9"),           # confidence must be a number
+    ("x", "x", True),            # bool is not a confidence, despite subclassing int
 ])
-def test_incompatible_primitive_types_are_rejected(value, visible, confidence):
-    payload = {"value": value, "visible": visible, "confidence": confidence}
+def test_incompatible_primitive_types_are_rejected(value, visible_text, confidence):
+    payload = {"value": value, "visible_text": visible_text,
+               "confidence": confidence}
     answer, rejects = ground_answer(payload, "patient_name")
     assert answer is None and rejects
 
@@ -161,21 +213,25 @@ def test_value_incompatible_with_requested_field_type_is_rejected():
     payload, _ = parse_answer(_body(value="ACME CLINIC"))
     answer, rejects = ground_answer(payload, "billing_provider_npi")
     assert answer is None
-    assert "type mismatch" in rejects[0] and "npi" in rejects[0]
+    assert any("type mismatch" in r and "npi" in r for r in rejects)
 
 
-def test_rejection_reasons_never_echo_the_extracted_value():
-    secret = "9998887776"          # synthetic, fails the NPI checksum shape rule
-    payload, _ = parse_answer(_body(value=secret + "123"))
+def test_rejection_reasons_are_reduced_to_audit_safe_codes():
+    """The shared grounding check quotes the value on purpose — that is right for
+    a traceback and wrong for a ledger row, so audit records carry codes only."""
+    secret = "9998887776123"        # synthetic; wrong shape for an NPI
+    payload, _ = parse_answer(_body(value=secret))
     answer, rejects = ground_answer(payload, "billing_provider_npi")
     assert answer is None
-    assert all(secret not in r for r in rejects)
+    codes = [reject_code(r) for r in rejects]
+    assert codes == ["type mismatch"]
+    assert all(secret not in code for code in codes)
 
 
-def test_paragraph_length_value_is_rejected():
+def test_paragraph_length_visible_text_is_rejected():
     payload, _ = parse_answer(_body(value="A" * 200))
     answer, rejects = ground_answer(payload, "patient_name", max_value_chars=120)
-    assert answer is None and "too long" in rejects[0]
+    assert answer is None and any("too long" in r for r in rejects)
 
 
 def test_full_width_punctuation_is_normalised_at_the_boundary():
@@ -187,12 +243,25 @@ def test_full_width_punctuation_is_normalised_at_the_boundary():
 
 
 def test_answer_audit_dict_reports_shape_not_content():
-    payload, _ = parse_answer(_body(value="SMITH, JOHN"))
+    payload, _ = parse_answer(_body(value="SMITH, JOHN",
+                                    reason="one name visible"))
     answer, _ = ground_answer(payload, "patient_name")
     safe = answer.safe_dict()
     assert safe == {"has_value": True, "value_chars": 11, "visible": True,
+                    "visible_text_chars": 11, "reason_chars": 16,
                     "confidence": 0.97}
+    # Neither the value nor the model's free-text reason may appear.
     assert "SMITH" not in json.dumps(safe)
+    assert "one name visible" not in json.dumps(safe)
+
+
+def test_answer_bridges_to_the_pipeline_facing_vision_response():
+    payload, _ = parse_answer(_body(value=SYNTHETIC_NPI))
+    answer, _ = ground_answer(payload, "billing_provider_npi")
+    resp = answer.to_vision_response(model="fake-model")
+    # engine/grounding.py and engine/escalate.py both consume this type.
+    assert resp.value == SYNTHETIC_NPI and resp.visible_text == SYNTHETIC_NPI
+    assert resp.ok is True and resp.model == "fake-model"
 
 
 # ------------------------------------------------------------------ usage/cost

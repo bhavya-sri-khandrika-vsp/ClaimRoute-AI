@@ -92,7 +92,7 @@ def test_missing_api_key_is_a_configuration_error_before_any_call(monkeypatch):
 
 def test_api_key_is_read_from_the_environment_only(monkeypatch):
     calls = []
-    provider = _provider(_opener_returning(_envelope('{"value":null,"visible":false,'
+    provider = _provider(_opener_returning(_envelope('{"value":null,"visible_text":"",'
                                                      '"confidence":0.0}'),
                                            capture=calls), monkeypatch,
                          key="secret-value-under-test")
@@ -125,7 +125,7 @@ def test_build_provider_constructs_the_configured_openai_adapter():
 def test_request_sends_the_crop_and_the_strict_prompt(monkeypatch):
     calls = []
     provider = _provider(_opener_returning(_envelope('{"value":"1393521955",'
-                                                     '"visible":true,'
+                                                     '"visible_text":"ACME",'
                                                      '"confidence":0.9}'),
                                            capture=calls), monkeypatch)
     request = _request()
@@ -140,12 +140,22 @@ def test_request_sends_the_crop_and_the_strict_prompt(monkeypatch):
     assert parts[1]["image_url"]["url"].endswith(request.crop.b64)
 
 
-def test_prompt_names_the_three_key_schema_and_forbids_prose():
+def test_prompt_is_the_canonical_schema_and_forbids_inference():
+    """One prompt for every provider, imported from engine/vision/base.py.
+
+    A provider that asked a different question would get answers the shared
+    grounding check was never designed to read, and the response cache would
+    serve answers produced under instructions that no longer exist.
+    """
+    from engine.vision.base import PROMPT
+
     prompt = build_prompt(_request())
-    for key in ('"value"', '"visible"', '"confidence"'):
+    for key in ('"value"', '"visible_text"', '"confidence"', '"reason"'):
         assert key in prompt
-    assert "Do not add explanation" in prompt
-    assert "neighbouring box" in prompt
+    assert prompt == PROMPT.format(field_name="billing_provider_npi",
+                                   expectation=_request().expectation)
+    assert "Never infer, complete, or correct a value" in prompt
+    assert "Do not add characters that are not visible" in prompt
 
 
 # ------------------------------------------------------------------- errors
@@ -255,7 +265,7 @@ def test_usage_is_normalised_from_the_provider_shape(monkeypatch):
     usage = {"prompt_tokens": 812, "completion_tokens": 19,
              "prompt_tokens_details": {"cached_tokens": 640},
              "completion_tokens_details": {"reasoning_tokens": 7}}
-    provider = _provider(_opener_returning(_envelope('{"value":null,"visible":false,'
+    provider = _provider(_opener_returning(_envelope('{"value":null,"visible_text":"",'
                                                      '"confidence":0.0}', usage)),
                          monkeypatch)
     call = provider.invoke(_request(), timeout_s=5)
@@ -268,7 +278,7 @@ def test_usage_is_normalised_from_the_provider_shape(monkeypatch):
 
 
 def test_absent_usage_stays_unknown_rather_than_zero(monkeypatch):
-    provider = _provider(_opener_returning(_envelope('{"value":null,"visible":false,'
+    provider = _provider(_opener_returning(_envelope('{"value":null,"visible_text":"",'
                                                      '"confidence":0.0}')),
                          monkeypatch)
     call = provider.invoke(_request(), timeout_s=5)
@@ -279,7 +289,7 @@ def test_absent_usage_stays_unknown_rather_than_zero(monkeypatch):
 
 def test_provider_call_repr_hides_the_response_body(monkeypatch):
     provider = _provider(_opener_returning(_envelope('{"value":"SMITH, JOHN",'
-                                                     '"visible":true,'
+                                                     '"visible_text":"ACME",'
                                                      '"confidence":0.9}')),
                          monkeypatch)
     call = provider.invoke(_request("patient_name"), timeout_s=5)

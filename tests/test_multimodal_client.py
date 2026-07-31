@@ -54,7 +54,8 @@ def _request(field_name="billing_provider_npi", **kw):
 
 
 def _ok_body(value=SYNTHETIC_NPI, **kw):
-    payload = {"value": value, "visible": True, "confidence": 0.96}
+    payload = {"value": value, "visible_text": value, "confidence": 0.96,
+               "reason": "single value visible in crop"}
     payload.update(kw)
     return json.dumps(payload)
 
@@ -268,7 +269,8 @@ def test_audit_record_carries_no_values_and_no_pixels():
     assert "SMITH" not in serialised and "JOHN" not in serialised
     # Shape is reported instead of content.
     assert result.audit["answer"] == {"has_value": True, "value_chars": 11,
-                                      "visible": True,
+                                      "visible": True, "visible_text_chars": 11,
+                                      "reason_chars": 28,
                                       "confidence": result.answer.confidence}
     assert result.audit["crop_sha256"] and "png_bytes" not in serialised
 
