@@ -1,0 +1,24 @@
+# Line endings are load-bearing in this repository.
+#
+# Frozen evidence is addressed by sha256 over raw bytes (eval/official/freeze_readiness.py
+# hashes read_bytes(), and the freeze-manifest tests re-derive those digests). Git stores
+# text blobs with LF, and every committed manifest therefore records LF digests. On a
+# checkout with core.autocrlf=true the same file lands on disk with CRLF, the re-derived
+# digest changes, and a frozen artifact appears to have drifted when its content is
+# byte-identical.
+#
+# Pinning eol=lf makes the working tree match the blob on every platform. It restores the
+# frozen digests rather than re-freezing them: no committed hash or manifest is edited.
+* text=auto eol=lf
+
+# Genuinely binary: never touch these bytes.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tif binary
+*.tiff binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.onnx binary
+*.zip binary
