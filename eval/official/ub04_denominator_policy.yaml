@@ -1,0 +1,50 @@
+meta:
+  policy_id: tier_c_ub04_provisional_frozen_v1
+  split_id: tier_c_official_v1
+  status: provisional_frozen
+  result_label: "Provisional denominator policy due to unavailable organiser clarification."
+  rationale: "The organiser clarification requested before the deadline was unavailable; use the conservative visible-and-supported rule without treating exclusions as correct predictions."
+  primary_denominator_rule: "Organiser-expected fields marked primary_scored, plus conditional_scored fields only when independently confirmed visibly populated and unambiguous."
+  extended_denominator_rule: "Every nonblank organiser-expected field, reported as coverage analysis only."
+  allowed_statuses:
+    - primary_scored
+    - conditional_scored
+    - excluded_not_printed
+    - excluded_blank_valid
+    - excluded_ambiguous
+    - excluded_unsupported
+
+fields:
+  provider_name: {locator: "1", status: primary_scored}
+  patient_control_no: {locator: "3a", status: primary_scored}
+  medical_record_no: {locator: "3b", status: excluded_ambiguous, reason: "Excluded pending organiser clarification."}
+  type_of_bill: {locator: "4", status: primary_scored}
+  federal_tax_no: {locator: "5", status: excluded_ambiguous, reason: "The organiser slice and visibly printed EIN have unresolved length semantics."}
+  statement_from: {locator: "6 From", status: primary_scored}
+  statement_to: {locator: "6 Through", status: primary_scored}
+  patient_name: {locator: "8b", status: primary_scored}
+  patient_address: {locator: "9a-9d", status: excluded_ambiguous, reason: "The organiser slice spans multiple printed address subfields."}
+  patient_dob: {locator: "10", status: primary_scored}
+  patient_sex: {locator: "11", status: primary_scored}
+  admission_date: {locator: "12", status: primary_scored}
+  line1_rev_code: {locator: "42 row 1", status: primary_scored}
+  line1_hcpcs: {locator: "44 row 1", status: excluded_blank_valid, reason: "The region is blank-valid and no official blank scoring rule is available."}
+  line1_units: {locator: "46 row 1", status: primary_scored}
+  line1_charges: {locator: "47 row 1", status: primary_scored}
+  line2_rev_code: {locator: "42 row 2", status: excluded_not_printed, reason: "Expected only in the organiser record on the development forms."}
+  line2_hcpcs: {locator: "44 row 2", status: excluded_blank_valid, reason: "The region is blank-valid and no official blank scoring rule is available."}
+  line2_units: {locator: "46 row 2", status: excluded_not_printed, reason: "Expected only in the organiser record on the development forms."}
+  line2_charges: {locator: "47 row 2", status: excluded_not_printed, reason: "Expected only in the organiser record on the development forms."}
+  line3_rev_code: {locator: "42 row 3", status: excluded_not_printed, reason: "Expected only in the organiser record on the development forms."}
+  line3_hcpcs: {locator: "44 row 3", status: excluded_blank_valid, reason: "The region is blank-valid and no official blank scoring rule is available."}
+  line3_units: {locator: "46 row 3", status: excluded_not_printed, reason: "Expected only in the organiser record on the development forms."}
+  line3_charges: {locator: "47 row 3", status: excluded_not_printed, reason: "Expected only in the organiser record on the development forms."}
+  total_charges: {locator: "47 Totals", status: primary_scored}
+  principal_dx: {locator: "67", status: primary_scored}
+  provider_npi: {locator: "56", status: excluded_unsupported, reason: "The current UB-192 expected-output path does not emit this field."}
+  payer_name: {locator: "50", status: excluded_unsupported, reason: "No authoritative UB-192 expected-output mapping exists."}
+  attending_qualifier: {locator: "76 Qual", status: excluded_unsupported, reason: "Control metadata has no scored ClaimRoute extraction policy."}
+  attending_npi: {locator: "76", status: conditional_scored, condition: "Score only when independently confirmed visibly populated and unambiguous and the organiser expected record emits an NPI."}
+  line1_service_date: {locator: "45 row 1", status: excluded_unsupported, reason: "The current UB-192 parser does not emit service dates."}
+  line2_service_date: {locator: "45 row 2", status: excluded_unsupported, reason: "The current UB-192 parser does not emit service dates."}
+  line3_service_date: {locator: "45 row 3", status: excluded_unsupported, reason: "The current UB-192 parser does not emit service dates."}

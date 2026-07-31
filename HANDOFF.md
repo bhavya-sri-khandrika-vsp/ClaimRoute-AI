@@ -1,5 +1,108 @@
 # Handoff — claims-engine (Day 11 frozen evidence verified)
 
+## Session log - 31 Jul 2026 (official Tier C frozen holdout)
+
+Started from clean synchronized `main` at `cf34b8b`. The frozen manifest SHA-256 was
+`888935e498744b1d1971fd02519057e55027ed26bda09e1f7c172f93a2308f88`; all 18 frozen inputs matched,
+the full pre-run suite passed 202 tests, no prior receipt existed, and the local-only runner had no
+external-provider path or configured credential in the process.
+
+The authorized holdout command ran exactly once and completed, so the run is consumed. **Official
+Tier C UB-04 holdout result under the provisional visible-and-supported denominator policy:** three
+documents/pages, three linked records, zero abstentions; primary normalized 36/42 (85.714%);
+extended nonblank-field coverage 36/63 (57.143%); critical normalized 16/18 (88.889%); registration
+3/3; external calls/cost zero. This is not a universal UB-04 benchmark.
+
+The six primary failures were patient name (2), provider name (1), statement from (1), statement
+through (1), and line 1 units (1). The frozen receipt did not persist raw exact comparisons,
+primary/retry funnel telemetry, validator correctness, terminal governor outcomes, or end-to-end
+stage cost. Do not rerun the holdout to reconstruct these metrics. No denominator, template,
+registration, normalization, dictionary, retry profile, validator, governor, evaluator, split,
+manifest, or other frozen input may be changed in response to the result.
+
+Next exact Tier C task: review and publish `docs/evaluation/official_ub04_holdout.md`, seek organiser
+denominator clarification, and preserve this result as the immutable provisional-policy receipt.
+
+## Session log - 31 Jul 2026 (official Tier C provisional freeze)
+
+Started from clean synchronized `main` at `2809713`. Organiser clarification was unavailable before
+the deadline, so the conservative visible-and-supported denominator is provisionally frozen. No
+Tier C holdout image, expected record, crop, OCR value, or score was accessed in this session.
+
+Primary scoring contains only the 14 static development fields per page marked `primary_scored`,
+plus a `conditional_scored` field only when independently confirmed visibly populated and
+unambiguous. Extended coverage contains every nonblank organiser-expected field and is reported
+separately. Ambiguous FL 3b/FL 5/address, unprinted record-only rows, blank-valid HCPCS, and
+unsupported fields remain outside primary accuracy; exclusions never count as correct.
+
+Policy commit: `0d97ea2`. The freeze commit is the commit containing this entry. The final stable
+manifest is `eval/results/official_ub04_freeze_manifest.json`. Its one-time runner verifies the
+manifest before dataset access, selects only immutable Tier C holdouts, refuses overwrite, makes no
+external calls, and emits PHI-safe results.
+
+Run once in a separate session/commit:
+
+`.\.venv\Scripts\python.exe -m eval.official.ub04_holdout --dataset-root "..\Images & Output" --confirm RUN_TIER_C_HOLDOUT_ONCE`
+
+## Session log - 31 Jul 2026 (official Tier C freeze-readiness review)
+
+Started from clean synchronized `main` at `d0f9ee2`. Only development IDs `251f79e97f77` and
+`751e44752221` were processed; Tier C holdout access remained zero. No Bhavya-owned multimodal file,
+frozen synthetic artifact, governor threshold, Streamlit file, organiser image/crop/OCR text, or
+expected value was changed or committed.
+
+Implementation, tests, policies, and candidate evidence are in commit `8db227a`.
+
+The previous accepted-wrong field was `patient_dob` (FL 10) on safe ID `251f79e97f77`. A plausible
+wrong OCR date survived normalization, generic date validation, and high-confidence governor
+acceptance; `dob_before_service` compared the candidate to the same DOB context. Official UB-04 now
+uses a strict DOB-only validator and requires one independent local confirmation. Shared CMS-1500
+and synthetic policies remain unchanged.
+
+Development rerun: geometry 50/50; primary 8/28; retry candidates 27/27 expected-correct;
+normalized, validator, and governed correctness 28/28; governor 28 ACCEPT. Retry funnel: 28 eligible,
+27 attempted, 20 primary-wrong, seven primary-correct low/medium-confidence, zero blank, 27 selected,
+zero unresolved. Wall 44,968.195 ms / 22,484.098 ms per page; retry OCR 38,096.103 ms. Local cost
+$0.000624558 / $0.000312279 per page; external calls/cost zero. Full suite: 198 passed.
+
+The candidate denominator, ICD FY 2026 curated-subset version/hash, invocation timing receipt, and
+cross-platform stable candidate manifest are recorded. Freeze recommendation remains **DO NOT
+FREEZE** because FL 3b, FL 5, unprinted repeated record values, address composition, provider NPI,
+service date, payer, and attending-provider semantics still require organiser confirmation.
+
+Next exact task: obtain organiser answers recorded in `eval/official/ub04_denominator_policy.yaml`,
+then perform a no-data candidate-hash review. Do not run Tier C holdout until a separate explicit
+authorization follows that review.
+
+## Session log - 31 Jul 2026 (official Tier C UB-04 development expansion)
+
+Started from synchronized `main` at `6688dc2`. The official CMS-1450 template expanded from five
+to 25 concrete regions; 20 are new. Fourteen regions form the legitimate development scoring set.
+Blank-valid, not-printed, ambiguous, unsupported, and pending-organiser categories remain explicit.
+Patient address, conditional attending semantics, FL 3b/FL 5 conflicts, and unprinted repeated
+record rows were not converted into accuracy claims.
+
+Only development IDs `251f79e97f77` and `751e44752221` were decoded, rendered, registered, cropped,
+OCRed, or scored. Holdout access: zero. Geometry: 50/50. On 28 score-eligible instances, primary
+OCR was 8/28, retry was 26/26, normalized accuracy 27/28, validator correctness 27/28, and final
+governed correctness 27/28. Governor outcomes: 28 ACCEPT. One plausible wrong DOB passes current
+date validation and blocks freezing.
+
+The two prior diagnosis escalations were caused by a 20-code unversioned ICD allowlist and exact
+punctuation membership. A CMS-verified dictionary addition plus punctuation-insensitive canonical
+membership resolves both; the shape validator and governor thresholds are unchanged, and a
+synthetic unknown sibling code still fails.
+
+Stage latency (two pages): TIFF decode 127.920 ms; preprocessing 1,902.577; registration 529.892;
+crop generation 14.406; primary OCR 4,374.166; retry OCR 46,485.417; normalization 2.323;
+validation 1.705; governor 0.809; reporting 0.463. Wall latency was 53,446.639 ms total /
+26,723.320 ms per page. Local cost was $0.000742314 total / $0.000371157 per page. External calls
+and cost remained zero. Retry OCR is dominant; no optimization was attempted.
+
+Freeze recommendation: **DO NOT FREEZE**. Next exact task: perform a separate Tier C freeze review
+that resolves the DOB validator false positive and organiser semantics, then freezes the template,
+denominator, ICD dictionary version, and stage receipt before any holdout authorization.
+
 ## Session log - 31 Jul 2026 (official Tier C UB-04 five-field proof)
 
 Started from clean synchronized `main` at `9006b37`. Ending implementation/evidence commit is

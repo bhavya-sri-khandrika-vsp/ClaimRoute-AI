@@ -1,6 +1,84 @@
 
 # ClaimRoute project memory
 
+## Official Tier C frozen holdout - 31 Jul 2026
+
+- Started from clean synchronized `main` at `cf34b8b`; manifest SHA-256
+  `888935e498744b1d1971fd02519057e55027ed26bda09e1f7c172f93a2308f88` verified 18/18 inputs.
+- The authorized command ran exactly once and completed. Receipt overwrite protection now makes the
+  run consumed. Three holdout documents/pages linked; zero abstentions and zero external calls/cost.
+- Official Tier C UB-04 holdout result under the provisional visible-and-supported denominator
+  policy: primary normalized 36/42 (85.714%), extended coverage 36/63 (57.143%), critical
+  normalized 16/18 (88.889%), and registration 3/3.
+- Six primary misses: patient name 2; provider name, statement from, statement through, and line 1
+  units 1 each. Excluded coverage was 0/21 correct and 2/21 present.
+- The frozen runner did not retain raw exact comparison, primary/retry funnel, validators, terminal
+  governor outcomes, or end-to-end stage timing. Do not rerun to reconstruct them and do not retune.
+- No frozen input changed. Next exact Tier C task: publish/review the PHI-safe limitations and seek
+  organiser denominator clarification without altering this frozen receipt.
+
+## Official Tier C provisional freeze - 31 Jul 2026
+
+- Started from clean synchronized `main` at `2809713`; no Tier C holdout document was opened,
+  rendered, OCRed, or scored.
+- Organiser clarification was unavailable before the deadline. Policy
+  `tier_c_ub04_provisional_frozen_v1` conservatively freezes 14 primary fields per development page
+  and reports all nonblank organiser-expected fields in a separate extended coverage denominator.
+- FL 3b, FL 5, and address are ambiguous; record-only row 2–3 values are not printed; blank HCPCS
+  is blank-valid; provider NPI, payer, service dates, and attending qualifier are unsupported.
+  Attending NPI is conditional on independent visible-population confirmation.
+- Exclusions are neither correct nor incorrect and cannot increase primary accuracy. Every Tier C
+  result carries the provisional-policy label.
+- The stable manifest moved to `eval/results/official_ub04_freeze_manifest.json` and freezes 18
+  implementation/configuration inputs. The one-time runner verifies it before dataset access and
+  refuses to overwrite a prior receipt.
+- Policy commit: `0d97ea2`. Freeze implementation/docs are in the commit containing this entry.
+- Next exact command (run once, separately):
+  `.\.venv\Scripts\python.exe -m eval.official.ub04_holdout --dataset-root "..\Images & Output" --confirm RUN_TIER_C_HOLDOUT_ONCE`.
+
+## Official Tier C freeze-readiness review - 31 Jul 2026
+
+- Started from synchronized `main` at `d0f9ee2`; three Tier C holdout documents remained untouched.
+- Implementation, tests, policies, and candidate evidence: commit `8db227a`.
+- The prior accepted-wrong comparison was `patient_dob` (FL 10) on safe ID `251f79e97f77`:
+  primary-wrong, not retried, normalized-wrong, validator false positive, governor ACCEPT.
+- Root cause: a plausible OCR date passed generic calendar validation, while `dob_before_service`
+  compared the DOB field to the same context value. The fix is scoped to official UB-04: strict
+  complete-DOB validation plus independent local confirmation before ACCEPT. CMS-1500 policy and
+  governor thresholds are unchanged.
+- Development rerun: primary 8/28; 27/27 retry candidates match expected; normalized, validator,
+  and governed correctness 28/28; 28 ACCEPT; external calls/cost zero.
+- Retry funnel: 28 eligible, 27 retried, 20 primary-wrong, seven primary-correct low/medium
+  confidence, zero blank, 27 selected, zero unresolved. Two shared Paddle page calls and nine crop
+  Paddle calls; zero Tesseract process startups. No latency optimization implemented.
+- Candidate denominator policy excludes unresolved FL 3b, FL 5, record-only repeated rows, blank
+  HCPCS, ambiguous address, and parser-absent/conditional fields pending exact organiser answers.
+- CMS FY 2026 ICD curated-subset semantics and dictionary hash are recorded. Candidate hashes use
+  stable UTF-8/LF content hashing and do not authorize holdout.
+- Measured wall 44,968.195 ms / 22,484.098 ms per page; retry OCR 38,096.103 ms; local cost
+  $0.000624558 / $0.000312279 per page. Full suite: 198 passed.
+- Recommendation: **DO NOT FREEZE** until organiser denominator semantics are confirmed and the
+  candidate manifest is reviewed. Next task is organiser clarification plus a no-data freeze audit.
+
+## Official UB-04 development template expansion - 31 Jul 2026
+
+- Starting commit `6688dc2`; Tier C holdout access remained zero.
+- Official CMS-1450 template expanded from 5 to 25 concrete regions. Twenty are new; 14 are
+  score-eligible, with blank/not-printed/pending-organiser categories explicit.
+- Geometry 50/50. Development denominator 28: primary 8/28, retry 26/26, normalized 27/28,
+  validator 27/28, final governed 27/28. Governor: 28 ACCEPT. External calls/cost: zero.
+- One plausible wrong DOB passes current validators and remains a freeze blocker. FL 5's 10-char
+  record versus nine-digit print, FL 3b presence, and unprinted repeated rows remain excluded.
+- Diagnosis false negatives were an incomplete 20-code allowlist plus punctuation-sensitive
+  membership. A CMS-verified dictionary entry and canonical membership fix both without weakening
+  the shape validator; a synthetic unknown sibling still fails.
+- Stage latency: decode 127.920 ms, preprocessing 1,902.577, registration 529.892, crops 14.406,
+  primary OCR 4,374.166, retry OCR 46,485.417, normalization 2.323, validation 1.705, governor
+  0.809, reporting 0.463. Wall 53,446.639 ms / 26,723.320 ms per page. Local cost
+  $0.000742314 / $0.000371157 per page. No latency optimization performed.
+- Freeze recommendation remains **DO NOT FREEZE**. Next task is a separate freeze review; do not
+  access Tier C holdout in the development-expansion session.
+
 ## Official UB-04 five-field development proof - 31 Jul 2026
 
 - Froze `tier_c_official_v1` before template authoring: six items, five deterministic links,

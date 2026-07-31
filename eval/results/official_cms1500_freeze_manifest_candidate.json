@@ -14,15 +14,15 @@
     },
     {
       "path": "eval/official/extraction.py",
-      "sha256": "5e37ebfd8e8bcc40675c042707bc91628962fb887fd48cd6433c1de8b5b762af"
+      "sha256": "b4d0d00754438a05489e4a42a4b4c97a38c1b9017f1dcca59091c5d1c24749d5"
     },
     {
       "path": "eval/official/normalization.py",
-      "sha256": "8618783f5d052a0220e5414e7fbac61665f1f949bc19f772b694bef222aae4a6"
+      "sha256": "d6e155c7fc188d40c47f1645529cd682afe7c28d0d6996158fc67010c13e330e"
     },
     {
       "path": "eval/official/ocr_retry.py",
-      "sha256": "ef7fa44b733e279b27c5e44bcbac521c96a77f8c01339a703951d290c86ebacc"
+      "sha256": "fd9b309dbb364514ca66382b489d1b739d55569e5c6cf4021932361b8781c55a"
     },
     {
       "path": "eval/official/ocr_retry_profiles.yaml",
@@ -46,7 +46,7 @@
     },
     {
       "path": "engine/validators/registry.py",
-      "sha256": "2799503be91e5a7dc36022dea62b069919d863b58020f799ba57a1e6fb29ed67"
+      "sha256": "2c86c5985f68ac22d0ba7929553e966fd2dfb31c6033866624fe4f59f8975a93"
     },
     {
       "path": "engine/governor.py",

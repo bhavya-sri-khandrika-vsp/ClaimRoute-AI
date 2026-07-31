@@ -9,6 +9,19 @@ meta:
   evaluated_field_count: 28
   service_line_cap: 3
   proof_fields: [patient_control_no, admission_date, line1_units, total_charges, principal_dx]
+  supported_source_families: 19
+  unambiguous_source_families: 18
+
+# Coverage is an evaluation property, separate from whether a standard CMS-1450
+# box has a deterministic rectangle. Concrete statuses live beside each region
+# in the official template and are checked against this taxonomy.
+coverage_categories:
+  supported: "Evaluator-supported, unambiguous, and eligible when visibly populated."
+  blank_but_valid: "The form and field policy permit an empty value."
+  not_printed: "The organiser record expects a repeated value that is absent from the rendered development form."
+  ambiguous: "More than one official printed subfield could represent the organiser slice."
+  unsupported: "The evaluator can emit the name but ClaimRoute has no extraction policy."
+  excluded_from_denominator_pending_organiser_confirmation: "Standard geometry exists, but organiser record-to-print semantics are unresolved."
 
 # Mechanical columns are re-derived in tests from parsers.py, evaluator.py,
 # normalization.py, field_policy.yaml, and governor.py. Form locators come from
@@ -19,7 +32,7 @@ fields:
   - {official_field: patient_control_no, official_record_field: "20-03", claimroute_field: patient_control_no, ub04_locator: "3a", normalization: text, validators: [], criticality: med, optional: false, scored: true, supported: true, geometrically_ambiguous: false, status: mapped_supported, known_limitation: "None."}
   - {official_field: patient_name, official_record_field: "20-04/05/06", claimroute_field: patient_name, ub04_locator: "8b", normalization: text, validators: [name_format], criticality: high, optional: false, scored: true, supported: true, geometrically_ambiguous: false, status: mapped_supported, known_limitation: "Parser composes last, first, and middle into one value."}
   - {official_field: patient_sex, official_record_field: "20-07", claimroute_field: patient_sex, ub04_locator: "11", normalization: text, validators: [], criticality: low, optional: false, scored: true, supported: true, geometrically_ambiguous: false, status: mapped_supported, known_limitation: "Single isolated glyph requires crop OCR rather than checkbox detection."}
-  - {official_field: patient_dob, official_record_field: "20-08", claimroute_field: patient_dob, ub04_locator: "10", normalization: date, validators: [date_valid, dob_before_service], criticality: high, optional: false, scored: true, supported: true, geometrically_ambiguous: false, status: mapped_supported, known_limitation: "UB-192 stores MMDDCCYY while the evaluator normalizes typed date order."}
+  - {official_field: patient_dob, official_record_field: "20-08", claimroute_field: patient_dob, ub04_locator: "10", normalization: date, validators: [date_valid, dob_before_service], criticality: high, optional: false, scored: true, supported: true, geometrically_ambiguous: false, status: mapped_supported, known_limitation: "UB-192 stores MMDDCCYY; official UB-04 extraction overrides the generic policy with patient_dob_valid and requires independent local confirmation."}
   - {official_field: patient_address, official_record_field: "20-11..16", claimroute_field: patient_address, ub04_locator: "9a-9d", normalization: text, validators: [], criticality: low, optional: false, scored: true, supported: true, geometrically_ambiguous: true, status: mapped_supported, known_limitation: "One parser slice spans multiple printed address subfields; excluded from proof geometry."}
   - {official_field: admission_date, official_record_field: "20-17", claimroute_field: admission_date, ub04_locator: "12", normalization: date, validators: [date_valid], criticality: med, optional: false, scored: true, supported: true, geometrically_ambiguous: false, status: mapped_supported, known_limitation: "None."}
   - {official_field: statement_from, official_record_field: "20-19", claimroute_field: statement_from, ub04_locator: "6 From", normalization: date, validators: [date_valid], criticality: med, optional: false, scored: true, supported: true, geometrically_ambiguous: false, status: mapped_supported, known_limitation: "None."}
