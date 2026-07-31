@@ -8,8 +8,10 @@
 # variable; the key is read from the process environment at call time and is
 # never written to config, logs, audit records, or test fixtures.
 #
-# Nothing here is wired into engine/extract.py. The adapter is a standalone
-# candidate generator until a separate integration task connects it.
+# This is the TRANSPORT layer for Tier-2. The wire contract, the prompt, the
+# grounding rules and the pipeline-facing response type are owned by
+# engine/vision/base.py and engine/grounding.py — one contract, one grounding
+# implementation, two transports. See docs/development/multimodal_adapter_status.md.
 
 enabled: false
 
@@ -44,6 +46,18 @@ response_policy:
   # One form box cannot hold a paragraph; a longer value means it read the page.
   max_value_chars: 120
 
+cache:
+  # Identical provider + model + schema version + field + crop = identical answer,
+  # so re-running an evaluation must not re-bill. OPT-IN: engine/escalate.py
+  # already memoises at the rung level and two caches in one call path would make
+  # "was this billed?" unanswerable. A cache hit logs zero INCREMENTAL cost and
+  # preserves the original spend — see engine/escalation/cache.py.
+  #
+  # A populated cache file holds transcribed form values. It is gitignored and
+  # local-only, exactly like eval/results/vision_cache.jsonl.
+  enabled: false
+  path: eval/results/multimodal_cache.jsonl
+
 providers:
   openai:
     kind: openai_chat_completions
@@ -53,3 +67,12 @@ providers:
     max_output_tokens: 200
     # Row in configs/prices.yaml — the single source of truth for model spend.
     price_row: gpt-5-nano
+
+  # Second transport, same everything else. Its existence is the structural proof
+  # that "model-agnostic" is a property of the code and not a claim in a slide.
+  gemini:
+    kind: gemini_generate_content
+    model: gemini-2.5-flash-lite
+    api_key_env: GEMINI_API_KEY
+    max_output_tokens: 200
+    price_row: gemini-2.5-flash-lite

@@ -12,9 +12,32 @@ from engine.escalation.providers.base import (MultimodalProvider, ProviderCall,
 
 __all__ = ["MultimodalProvider", "ProviderCall", "build_prompt", "build_provider"]
 
+def _openai(spec: dict):
+    from engine.escalation.providers.openai_provider import (
+        DEFAULT_ENDPOINT, OpenAIMultimodalProvider)
+    return OpenAIMultimodalProvider(
+        model=spec.get("model", "gpt-5-nano"),
+        endpoint=spec.get("endpoint", DEFAULT_ENDPOINT),
+        api_key_env=spec.get("api_key_env", "OPENAI_API_KEY"),
+        max_output_tokens=int(spec.get("max_output_tokens", 200)),
+        price_row=spec.get("price_row") or spec.get("model", "gpt-5-nano"))
+
+
+def _gemini(spec: dict):
+    from engine.escalation.providers.gemini_provider import (
+        DEFAULT_ENDPOINT, GeminiMultimodalProvider)
+    return GeminiMultimodalProvider(
+        model=spec.get("model", "gemini-2.5-flash-lite"),
+        endpoint=spec.get("endpoint", DEFAULT_ENDPOINT),
+        api_key_env=spec.get("api_key_env", "GEMINI_API_KEY"),
+        max_output_tokens=int(spec.get("max_output_tokens", 200)),
+        price_row=spec.get("price_row") or spec.get("model", "gemini-2.5-flash-lite"))
+
+
 # kind -> constructor. Adding a provider is a new module plus one row here and a
 # price row in configs/prices.yaml. No client or contract change.
-_KINDS = {"openai_chat_completions"}
+_KINDS = {"openai_chat_completions": _openai,
+          "gemini_generate_content": _gemini}
 
 
 def build_provider(name: str, spec: dict) -> MultimodalProvider:
@@ -24,15 +47,6 @@ def build_provider(name: str, spec: dict) -> MultimodalProvider:
         raise MultimodalError(
             ErrorCategory.CONFIGURATION_ERROR,
             f"provider {name!r} has unknown kind {kind!r}; known kinds: {sorted(_KINDS)}")
-
-    from engine.escalation.providers.openai_provider import OpenAIMultimodalProvider
-    provider = OpenAIMultimodalProvider(
-        model=spec.get("model", "gpt-5-nano"),
-        endpoint=spec.get("endpoint",
-                          "https://api.openai.com/v1/chat/completions"),
-        api_key_env=spec.get("api_key_env", "OPENAI_API_KEY"),
-        max_output_tokens=int(spec.get("max_output_tokens", 200)),
-        price_row=spec.get("price_row") or spec.get("model", "gpt-5-nano"),
-    )
+    provider = _KINDS[kind](spec or {})
     provider.name = name
     return provider

@@ -88,9 +88,13 @@ class DeterministicFakeProvider(MultimodalProvider):
         seed = zlib.crc32(f"{request.field_name}|{request.crop.sha256}".encode())
         span = self._hi - self._lo
         confidence = round(self._lo + (seed % 1000) / 1000 * span, 2)
-        body = json.dumps({"value": value,
-                           "visible": value is not None,
-                           "confidence": confidence if value is not None else 0.0})
+        # Canonical four-key schema. visible_text mirrors the value, which is what
+        # an honest read looks like; the ungrounded case (value absent from
+        # visible_text) is scripted explicitly where a test needs it.
+        body = json.dumps({"value": value or "",
+                           "visible_text": value or "",
+                           "confidence": confidence if value is not None else 0.0,
+                           "reason": "single value visible in crop"})
         return ProviderCall(
             raw_text=body, latency_ms=1.0, http_status=200,
             usage=self._usage or UsageMetadata(

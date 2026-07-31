@@ -42,4 +42,6 @@ eval/official/diagnostics/
 .claude-flow/
 eval/results/_smoke_*.jsonl
 eval/results/vision_cache.jsonl
+# Response caches hold transcribed field values (PHI-adjacent). Local only.
+eval/results/multimodal_cache.jsonl
 eval/frozen/_work/

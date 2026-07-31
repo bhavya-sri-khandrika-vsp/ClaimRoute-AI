@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from engine.escalation.contract import MultimodalRequest, UsageMetadata
+from engine.vision.base import PROMPT
 
 
 @dataclass
@@ -60,27 +61,12 @@ class MultimodalProvider(ABC):
 
 
 def build_prompt(request: MultimodalRequest) -> str:
-    """The strict, field-scoped instruction. One box, one value, no prose."""
-    return PROMPT_TEMPLATE.format(
-        field_name=request.field_name,
-        expectation=request.expectation or "a short printed value")
+    """The strict, field-scoped instruction. One box, one value, no prose.
 
-
-# Deliberately boring and closed-form. The response schema is stated as the only
-# acceptable output so that any deviation is a contract breach the client can
-# reject mechanically rather than a judgement call.
-PROMPT_TEMPLATE = """You are reading ONE field box cropped from a US healthcare claim form.
-
-Field: {field_name}
-Expected content: {expectation}
-
-Return ONLY a JSON object with exactly these three keys and nothing else:
-  "value"      - the value printed in this box, transcribed exactly, or null if the box is empty or unreadable.
-  "visible"    - true if you can actually see the box contents, false otherwise.
-  "confidence" - a number from 0.0 to 1.0.
-
-Rules:
-- Transcribe only what is printed in THIS box. Never infer, complete, or correct a value.
-- Never report a value from a neighbouring box.
-- If you cannot see the contents, return {{"value": null, "visible": false, "confidence": 0.0}}.
-- Do not add explanation, markdown, or any key beyond the three above."""
+    The template is engine/vision/base.py::PROMPT — imported, not restated. A
+    provider that asked a different question would receive answers the shared
+    grounding check was never designed to read, and the response cache would
+    serve answers produced under instructions that no longer exist.
+    """
+    return PROMPT.format(field_name=request.field_name,
+                         expectation=request.expectation or "a short printed value")

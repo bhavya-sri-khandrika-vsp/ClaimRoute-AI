@@ -75,7 +75,10 @@ class OfflineOracleEngine(VisionEngine):
     name = "offline-oracle"
 
     def read_field(self, crop, field_name: str, *, doc_id: str = "",
-                   tier: str = "clean", crop_hash: str = "") -> VisionResponse:
+                   tier: str = "clean", crop_hash: str = "", **kw) -> VisionResponse:
+        # **kw absorbs the crop-provenance arguments the live adapters use to
+        # prove crop-only at the transport boundary. The oracle never leaves the
+        # process, so it has nothing to prove and nothing to send.
         t0 = time.perf_counter()
         truth = _gt_lookup(doc_id, field_name, tier) or ""
 

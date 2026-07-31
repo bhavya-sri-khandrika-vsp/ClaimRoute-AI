@@ -26,9 +26,10 @@ from typing import Optional
 import yaml
 
 from engine.cropper import MARGIN_PX, crop_field
+from engine.escalation.cache import CacheKey, ResponseCache
 from engine.escalation.contract import (CostBreakdown, CropImage, MultimodalRequest,
                                         MultimodalResult, UsageMetadata,
-                                        ground_answer, parse_answer)
+                                        ground_answer, parse_answer, reject_code)
 from engine.escalation.errors import ErrorCategory, MultimodalError
 from engine.escalation.providers import MultimodalProvider, build_provider
 from engine.vision.base import expectation_for, price_call
@@ -65,6 +66,19 @@ def build_request(crop, field_name: str, *, source_page_px=None, region_px=None,
         doc_id=doc_id, page_id=page_id, synthetic=synthetic)
 
 
+def region_px_for(img, bbox) -> tuple:
+    """Size of the region the cropper actually takes from the page.
+
+    Uses engine/cropper.py's own margin constant so the two cannot drift, and is
+    recorded separately from the encoded image because crop_field UPSCALES small
+    boxes — an upscaled field must not read as a larger share of the page.
+    """
+    x0, y0, x1, y1 = (float(v) for v in bbox)
+    rx0, ry0 = max(0, int(x0) - MARGIN_PX), max(0, int(y0) - MARGIN_PX)
+    rx1, ry1 = min(img.width, int(x1) + MARGIN_PX), min(img.height, int(y1) + MARGIN_PX)
+    return (rx1 - rx0, ry1 - ry0)
+
+
 def request_from_page(img, bbox, field_name: str, *, doc_id: str = "",
                       page_id: str = "", synthetic: bool = True) -> MultimodalRequest:
     """Build a request from a page + bbox through engine/cropper.py.
@@ -75,14 +89,8 @@ def request_from_page(img, bbox, field_name: str, *, doc_id: str = "",
     the requested region is not a legitimate field crop.
     """
     crop = crop_field(img, bbox)
-    # The region the cropper actually takes, using its own margin constant so the
-    # two cannot drift. Recorded separately because crop_field upscales small
-    # boxes, and an upscaled box must not read as a larger share of the page.
-    x0, y0, x1, y1 = (float(v) for v in bbox)
-    rx0, ry0 = max(0, int(x0) - MARGIN_PX), max(0, int(y0) - MARGIN_PX)
-    rx1, ry1 = min(img.width, int(x1) + MARGIN_PX), min(img.height, int(y1) + MARGIN_PX)
     return build_request(crop, field_name, source_page_px=(img.width, img.height),
-                         region_px=(rx1 - rx0, ry1 - ry0),
+                         region_px=region_px_for(img, bbox),
                          doc_id=doc_id, page_id=page_id, synthetic=synthetic)
 
 
@@ -92,7 +100,8 @@ class MultimodalClient:
     def __init__(self, *, config: Optional[dict] = None,
                  provider: Optional[MultimodalProvider] = None,
                  enabled: Optional[bool] = None,
-                 sleep=time.sleep, ledger=None, env: Optional[dict] = None):
+                 sleep=time.sleep, ledger=None, env: Optional[dict] = None,
+                 cache: Optional[ResponseCache] = None):
         self.config = config if config is not None else load_config()
         self._provider = provider
         self._sleep = sleep
@@ -103,6 +112,12 @@ class MultimodalClient:
         self.request_policy = self.config.get("request_policy") or {}
         self.transport = self.config.get("transport") or {}
         self.response_policy = self.config.get("response_policy") or {}
+
+        # Caching is OPT-IN. engine/escalate.py already memoises answers at the
+        # rung level, so the live pipeline passes cache=None and the repository
+        # keeps exactly one cache in any single call path — two layers of caching
+        # would make "was this billed?" unanswerable.
+        self.cache = cache
 
     # ------------------------------------------------------------- config
 
@@ -200,6 +215,21 @@ class MultimodalClient:
         result.provider = provider.name
         result.model = provider.model
 
+        # The cache is consulted only AFTER the gates. Policy dominates the
+        # cache: a cached answer for a request that policy now forbids must never
+        # be served (same ordering rule as engine/escalate.py).
+        key = CacheKey.for_request(provider.name, provider.model, request)
+        if self.cache is not None:
+            hit = self.cache.get(key)
+            if hit is not None:
+                result.cache_hit = True
+                result.answer = hit.answer
+                result.rejects = list(hit.rejects)
+                result.usage = hit.usage
+                result.cost = hit.cost_breakdown()
+                result.raw_sha256 = hit.raw_sha256
+                return self._finish(result, request, started, None)
+
         call, error = self._call_with_retries(provider, request, result)
         if call is None:
             return self._finish(result, request, started, error)
@@ -211,15 +241,17 @@ class MultimodalClient:
         result.cost = self._cost(provider, request, result.usage)
 
         payload, rejects = parse_answer(call.raw_text)
-        if payload is None:
-            result.rejects = rejects
-            return self._finish(result, request, started, None)
-
-        answer, rejects = ground_answer(
-            payload, request.field_name,
-            max_value_chars=int(self.response_policy.get("max_value_chars", 120)))
-        result.answer = answer
+        if payload is not None:
+            answer, rejects = ground_answer(
+                payload, request.field_name,
+                max_value_chars=int(self.response_policy.get("max_value_chars", 120)))
+            result.answer = answer
         result.rejects = rejects
+
+        # A rejected answer is still cached: the money is already spent and asking
+        # the same question again would buy the same rejection.
+        if self.cache is not None:
+            self.cache.put(key, result)
         return self._finish(result, request, started, None)
 
     def _call_with_retries(self, provider, request, result):
@@ -300,12 +332,16 @@ class MultimodalClient:
             "model": result.model,
             "enabled": self.enabled,
             "called_provider": result.called_provider,
+            "cache_hit": result.cache_hit,
             "attempts": result.attempts,
             "latency_ms": result.latency_ms,
             "provider_latency_ms": result.provider_latency_ms,
             "error": result.error,
             "error_detail": result.error_detail,
-            "rejects": list(result.rejects),
+            # Categories only. engine/grounding.py quotes the value and the
+            # transcription in its reasons, which is right for a traceback and
+            # wrong for a ledger row; the full strings stay on result.rejects.
+            "reject_codes": [reject_code(r) for r in result.rejects],
             "raw_sha256": result.raw_sha256,
             "usage": result.usage.to_dict(),
             "cost": result.cost.to_dict(),
@@ -314,12 +350,19 @@ class MultimodalClient:
         }
 
         if self._ledger is not None:
+            # A cache hit logs 0.0: that is the INCREMENTAL cost, and the original
+            # spend is preserved in cost.previously_measured_usd rather than
+            # double-counted here.
             measured = result.cost.measured_usd or 0.0
+            if result.cache_hit:
+                operation = "multimodal_cache_hit"
+            elif result.called_provider:
+                operation = f"multimodal_{result.provider or 'none'}"
+            else:
+                operation = "multimodal_blocked"
             self._ledger.log(
                 doc_id=request.doc_id or "unknown", page_id=request.page_id,
-                field_name=request.field_name,
-                operation=(f"multimodal_{result.provider or 'none'}"
-                           if result.called_provider else "multimodal_blocked"),
+                field_name=request.field_name, operation=operation,
                 cost_usd=measured, latency_ms=result.latency_ms,
                 meta={k: v for k, v in result.audit.items() if k != "field_name"})
         return result

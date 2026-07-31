@@ -1,75 +1,94 @@
 """OpenAI vision adapter (gpt-5-nano / gpt-5-mini).
 
-Live path. Requires OPENAI_API_KEY; without it, construction fails loudly rather
-than silently degrading to a stub — a pipeline that quietly stops calling the
-model it claims to call is a cost lie waiting to happen.
+Live path. This class is now a THIN BRIDGE: it owns the pipeline-facing contract
+(VisionResponse, the type the governor, cache and funnel harnesses speak) and
+delegates every byte of transport to engine/escalation. That layer supplies the
+things a hand-rolled urllib call did not have — typed error categories, bounded
+retries with Retry-After, timeout classification, token-usage normalisation,
+measured-versus-estimated cost separation, raw-response hashing and a PHI-safe
+audit record — and supplies them identically to every provider.
 
-Zero-retention and crops-only are enforced upstream (engine/escalate.py checks
-policy; engine/cropper.py physically bounds what can be sent).
+Two gates must BOTH be open before a call happens, and both fail loudly at
+construction rather than degrading into a pipeline that quietly stops calling the
+model it claims to call:
+
+  1. OPENAI_API_KEY is set
+  2. the adapter is enabled (configs/multimodal_providers.yaml or
+     CLAIMROUTE_MULTIMODAL_ENABLED=1) — disabled is the default
+
+Zero-retention and crops-only are enforced upstream: engine/escalate.py checks
+policy, engine/cropper.py physically bounds what can be sent, and the escalation
+client refuses any request whose crop provenance cannot be proven.
 """
 from __future__ import annotations
 
-import json
 import os
-import time
-import urllib.error
-import urllib.request
 
-from engine.cropper import crop_b64
-from engine.vision.base import (PROMPT, VisionEngine, VisionResponse,
-                                expectation_for, parse_response, price_call)
+from engine.escalation.client import MultimodalClient, build_request
+from engine.vision.base import VisionEngine, VisionResponse
 
-ENDPOINT = "https://api.openai.com/v1/chat/completions"
-TIMEOUT_S = 30
+PROVIDER = "openai"
+ENABLE_HINT = ("set CLAIMROUTE_MULTIMODAL_ENABLED=1 (or enabled: true in "
+               "configs/multimodal_providers.yaml) to allow paid calls")
 
 
 class OpenAIVisionEngine(VisionEngine):
-    def __init__(self, model: str = "gpt-5-nano"):
+    key_env = "OPENAI_API_KEY"
+    provider = PROVIDER
+
+    def __init__(self, model: str = "gpt-5-nano", *, client: MultimodalClient | None = None,
+                 opener=None):
         self.name = model
         self.model = model
-        self.api_key = os.environ.get("OPENAI_API_KEY")
-        if not self.api_key:
-            raise RuntimeError(
-                f"OPENAI_API_KEY not set — cannot run vision engine {model!r}. "
-                "Use the offline-oracle adapter for boundary testing, and label "
-                "its numbers as projected."
-            )
 
-    def read_field(self, crop, field_name: str, **kw) -> VisionResponse:
-        prompt = PROMPT.format(field_name=field_name,
-                               expectation=expectation_for(field_name))
-        payload = {
-            "model": self.model,
-            "messages": [{"role": "user", "content": [
-                {"type": "text", "text": prompt},
-                {"type": "image_url",
-                 "image_url": {"url": f"data:image/png;base64,{crop_b64(crop)}"}},
-            ]}],
-            "response_format": {"type": "json_object"},
-            "max_completion_tokens": 200,
-        }
-        req = urllib.request.Request(
-            ENDPOINT, data=json.dumps(payload).encode(),
-            headers={"Authorization": f"Bearer {self.api_key}",
-                     "Content-Type": "application/json"})
+        if client is not None:
+            self._client = client
+        else:
+            if not os.environ.get(self.key_env):
+                raise RuntimeError(
+                    f"{self.key_env} not set — cannot run vision engine {model!r}. "
+                    "Use the offline-oracle adapter for boundary testing, and label "
+                    "its numbers as projected.")
+            self._client = _client_for(self.provider, model, opener)
+            if not self._client.enabled:
+                raise RuntimeError(
+                    f"multimodal adapter is disabled — refusing to run {model!r}. "
+                    f"{ENABLE_HINT}.")
 
-        t0 = time.perf_counter()
-        try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
-                body = json.loads(r.read().decode())
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
-            return VisionResponse(None, "", 0.0, model=self.model,
-                                  latency_ms=(time.perf_counter() - t0) * 1000,
-                                  parse_error=f"transport: {type(e).__name__}: {e}")
-        ms = (time.perf_counter() - t0) * 1000
-
-        text = body["choices"][0]["message"]["content"]
-        usage = body.get("usage", {})
-        in_tok = usage.get("prompt_tokens", 0)
-        out_tok = usage.get("completion_tokens", 0)
-
-        resp = parse_response(text, self.model)
-        resp.input_tokens, resp.output_tokens = in_tok, out_tok
-        resp.cost_usd = price_call(self.model, in_tok, out_tok)
-        resp.latency_ms = ms
+    def read_field(self, crop, field_name: str, *, doc_id: str = "",
+                   tier: str = "clean", crop_hash: str = "",
+                   page_px=None, region_px=None, synthetic: bool = True,
+                   **kw) -> VisionResponse:
+        """One crop in, one candidate out. Never raises on a bad model answer —
+        every failure is encoded in VisionResponse.parse_error."""
+        request = build_request(crop, field_name, source_page_px=page_px,
+                                region_px=region_px, doc_id=doc_id, page_id=tier,
+                                synthetic=synthetic)
+        result = self._client.read_field(request)
+        resp = result.to_vision_response()
+        resp.model = self.model
         return resp
+
+
+def _client_for(provider: str, model: str, opener=None) -> MultimodalClient:
+    """Build a client pinned to one provider entry, overriding only the model.
+
+    The provider is constructed from tracked config so endpoint, key variable,
+    output cap and price row all come from one reviewable place; `opener` is the
+    injection point that lets the whole bridge be tested without a socket.
+    """
+    from engine.escalation.client import load_config
+    from engine.escalation.providers import build_provider
+
+    config = load_config()
+    spec = dict((config.get("providers") or {}).get(provider) or {})
+    if not spec:
+        raise RuntimeError(
+            f"provider {provider!r} is not configured in configs/multimodal_providers.yaml")
+    spec["model"] = model
+    spec.setdefault("price_row", model)
+    spec["price_row"] = model
+    adapter = build_provider(provider, spec)
+    if opener is not None:
+        adapter._opener = opener
+    return MultimodalClient(config=config, provider=adapter)

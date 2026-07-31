@@ -26,6 +26,8 @@ from pathlib import Path
 import yaml
 
 from engine.cropper import CropPolicyError, crop_field, crop_hash
+from engine.escalation.client import region_px_for
+from engine.escalation.contract import SCHEMA_VERSION
 from engine.fusion import fuse
 from engine.governor import BUDGET, field_policy
 from engine.grounding import check as ground_check
@@ -60,10 +62,16 @@ def _load_cache() -> dict:
 
 
 def cache_key(model: str, field_name: str, chash: str) -> str:
-    """Identical pixels + identical field + identical model = identical answer.
-    Re-running an eval must not re-bill; that is a real operational saving, and
-    it is reported separately so it never inflates the per-page cost claim."""
-    return f"{model}|{field_name}|{chash}"
+    """Identical pixels + identical field + identical model + identical QUESTION
+    = identical answer. Re-running an eval must not re-bill; that is a real
+    operational saving, and it is reported separately so it never inflates the
+    per-page cost claim.
+
+    SCHEMA_VERSION is part of the key because the prompt and the response schema
+    travel together: without it, editing the prompt silently serves answers that
+    were produced under instructions which no longer exist.
+    """
+    return f"{SCHEMA_VERSION}|{model}|{field_name}|{chash}"
 
 
 def _cache_put(key: str, resp) -> None:
@@ -160,8 +168,13 @@ def escalate_field(fr: FieldResult, img, form: str, variant: int,
                          "synthetic_data": synthetic})
         eng = get_vision_engine(model)
         t0 = time.perf_counter()
+        # Page provenance travels with the crop so the transport layer can PROVE
+        # this is a field crop rather than take it on trust. crop_field upscales
+        # small boxes, so the region taken from the page is passed separately.
         resp = eng.read_field(crop, fr.field_name, doc_id=fr.doc_id, tier=tier,
-                              crop_hash=chash)
+                              crop_hash=chash, synthetic=synthetic,
+                              page_px=(img.width, img.height),
+                              region_px=region_px_for(img, bbox))
         resp.latency_ms = resp.latency_ms or (time.perf_counter() - t0) * 1000
         _cache_put(key, resp)
     rec["cached"] = resp.cached
